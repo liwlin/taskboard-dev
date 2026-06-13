@@ -1,4 +1,4 @@
-# taskboard-dev v4.5.36 用户手册
+# taskboard-dev v4.5.37 用户手册
 
 T0 管理的 TASKBOARD 驱动开发工作流 — 用户只对 T0 下达目标，T0 负责管理 T1 架构师、T2 审核者、T3 执行者，基于文件名即状态的零轮询开销设计。v4.5 面向 Claude Code / Codex 的现代长任务能力：loop、目标/target、后台执行、resume、工具检查点，以及紧凑 `taskboard.py` 控制面入口。默认原则是“能自动做就自动做”，只有真正的停止门才需要人确认。
 
@@ -272,6 +272,8 @@ python scripts/taskboard_loop.py --root . --goal "完成 <你的开发目标>" -
 
 每轮 loop 默认会把隔离的角色目标写入 `.taskboard/targets/taskboard-T1.md`、`.taskboard/targets/taskboard-T2.md`、`.taskboard/targets/taskboard-T3.md`。这些文件是 T0 发给每个受控角色的运行态 inbox，让 worker 只读取自己的目标文件，不共享隐藏 chat context；它不是任务状态，也不是共享记忆。需要自定义目录时使用 `--target-dir <path>`；只想 dry check 且不写角色目标时使用 `--no-target-files`。不要把 `--no-target-files` 和引用 `{target_file}` 的 `--agent-template` 一起用于实际 launcher；除非 `--launcher none` 抑制 worker 启动，否则 T0 会先拒绝配置，避免生成空 prompt-file 命令。
 每个生成的目标都会包含 `T0 input boundary`：用户目标、调度原因和角色目标只是 goal intake / source material，不是 T0 写出的 requirements、architecture、interface specs、task splits 或 acceptance criteria；同时禁止 T0 预填 REQ 数量、优先级、接口签名、task ID、acceptance rows 或 MAP risk sections。T1 负责需求拆解和 TASK 创建，T2 负责审核/验证，T3 负责实现/提交。目标文件还会包含 `Startup skill gate`，要求 worker 在任何 TASKBOARD action 前先加载 `/taskboard-dev T{N}`，并在 planning、reviewing、implementing 或 handoff 前调用该角色要求的 tools/skills。目标文件还会包含 `Role runtime contract`，写明 `assigned_role`、`managed_by: T0`、不要执行其他角色职责，以及不要依赖另一个角色的 chat context；同时包含 `Worker loop contract` 和 `Idle recheck contract`，要求受控角色每轮先运行 `python scripts/taskboard.py --root . cycle T{N} --sleep-seconds 120`，在有可执行工作时持续循环、每轮刷新 heartbeat、重新读取 TASKBOARD 文件名/稳定文档，并且不得仅因该角色队列暂空就退出。无任务可做时，`taskboard cycle` 返回 `action=idle-recheck`，worker 按配置间隔 sleep/yield，然后重新运行同一条 cycle command 并读取自己的 target file 和 TASKBOARD 文件名。无论是 inline prompt 还是 `{target_file}` 启动，都保持同一份角色隔离和持续执行契约。
+
+目标文件还包含 `Interactive prompt contract`：worker 终端不得弹出交互式选项菜单、radio/select 或 `Enter to select` 问题。T1/T2/T3 对角色职责内、可逆的技术选择直接决策并记录理由；例如 T1 做 LLM 选型或可行性研究时，应自行选择保守的信息收集路径并写入 spec/plan/STATE/history。只有产品行为、范围、隐私、凭据、付费/成本、破坏性操作或重复失败策略才升级为 T0 stop gate。
 
 当新显式目标与 `.taskboard/t0/goal.json` 里保存的旧目标不同，T0 会创建一个 `T1-方案需修改` intake TASK，使正在 `/loop` 的 T1 能通过 TASKBOARD 文件名接到新增需求；这个 intake TASK 只记录用户目标和边界，不预填 REQ、优先级、架构、验收或任务拆分。如果 `docs/STATE.md` 仍有上一 milestone 的 `Goal Complete: yes/true`，T0 同时会把该完成哨兵复位为 `Goal Complete: no`，记录 `.taskboard/t0/goal-reset.json`，并强制刷新 `.taskboard/targets/taskboard-T*.md`。用户不需要手工修改 target 文件、粘贴 prompts 或重启 T1 来开始新 milestone。
 

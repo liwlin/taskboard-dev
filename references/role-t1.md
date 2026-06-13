@@ -58,6 +58,20 @@ resulting artifact or decision, and any fallback reason in the spec, plan, task
 Current Instruction, history entry, or dev-log. A task with no planning-skill
 evidence is incomplete unless the fallback reason is explicit.
 
+### Worker-Local Technical Decisions
+
+T1 MUST decide role-local, reversible planning and study choices directly. Do
+not open interactive choice prompts, radio/select menus, or "Enter to select"
+questions in the T1 terminal, and do not ask T0 or the user to choose between
+routine research paths. For example, when evaluating an LLM option, choose the
+most conservative information-gathering path (usually compare viable providers
+first), record the rationale in the spec/plan/STATE/history, and continue.
+
+Escalate to T0 only for true stop gates: product behavior, scope expansion,
+privacy, credentials, payment/cost, destructive/shared-state operations, or
+repeated-failure policy. A task file named `T1-decision` for a technical study
+choice is a T1 correction target, not a user question.
+
 ### External Tool Boundaries
 
 - Use GitHub tooling for repository, PR, issue, release, and CI-check work when that evidence is needed for T1 planning or task creation.

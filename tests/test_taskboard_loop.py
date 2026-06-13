@@ -360,6 +360,47 @@ class TaskboardLoopTest(unittest.TestCase):
         self.assertIn("Should T0 continue with option A?", " ".join(payload["actions"]))
         self.assertNotIn("reissue target to taskboard-T1", " ".join(payload["actions"]))
 
+    def test_loop_routes_worker_local_technical_decision_back_to_t1(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            taskboard = root / "docs" / "taskboard"
+            taskboard.mkdir(parents=True)
+            (taskboard / "TASK-002.v1.T1-decision.md").write_text(
+                "\n".join(
+                    [
+                        "# Decide study path",
+                        "",
+                        "**Wave**: 1",
+                        "**Gate**: Technical feasibility study choice",
+                        "**Question**: Which LLM selection path should T1 evaluate first?",
+                        "**Options**:",
+                        "- A: Compare providers first",
+                        "- B: Assume one provider",
+                        "**Recommended**: A",
+                    ]
+                ),
+                encoding="utf-8",
+            )
+
+            output = self.run_loop(
+                root,
+                "--goal",
+                "Study LLM options",
+                "--launcher",
+                "windows-terminal",
+                "--agent-template",
+                'codex --prompt-file "{target_file}"',
+            )
+
+        payload = output[0]
+        self.assertNotEqual(payload["state"], "stop-gate")
+        self.assertEqual(payload["dispatch"]["next_role"], "T1")
+        self.assertEqual(payload["dispatch"]["task"], "TASK-002.v1.T1-decision.md")
+        self.assertEqual(payload["stop_gate_report"]["stop_gate_count"], 0)
+        self.assertEqual(payload["stop_gate_report"]["worker_decision_count"], 1)
+        self.assertIn("Do not open interactive choice prompts", payload["dispatch"]["target"])
+        self.assertIn("T1 decides planning and study options", payload["dispatch"]["target"])
+
     def test_loop_stops_after_first_stop_gate_iteration_by_default(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

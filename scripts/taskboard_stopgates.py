@@ -24,6 +24,29 @@ STOP_GATE_MARKERS = (
     "Gate:",
 )
 
+USER_DECISION_MARKERS = (
+    "product",
+    "destructive",
+    "credential",
+    "payment",
+    "privacy",
+    "scope",
+    "release behavior",
+    "rollout",
+    "user-facing behavior",
+)
+
+WORKER_LOCAL_DECISION_MARKERS = (
+    "technical",
+    "study",
+    "research",
+    "analysis",
+    "feasibility",
+    "implementation option",
+    "architecture option",
+    "llm selection",
+)
+
 RESOLVED_DECISION_MARKER = "kind: taskboard-t0-user-decision"
 
 
@@ -58,11 +81,21 @@ def list_after_field(lines: list[str], field: str) -> list[str]:
 
 def task_has_stop_gate(task: Task, text: str) -> bool:
     lowered = text.lower()
+    status = task.status.lower()
     if RESOLVED_DECISION_MARKER in lowered and not any(
-        marker.lower() in task.status.lower() for marker in ("T1-待决策", "T1-decision")
+        marker.lower() in status for marker in ("T1-待决策", "T1-decision")
     ):
         return False
-    return any(marker.lower() in task.status.lower() or marker.lower() in lowered for marker in STOP_GATE_MARKERS)
+    return any(marker.lower() in status or marker.lower() in lowered for marker in STOP_GATE_MARKERS)
+
+
+def decision_owner(gate: str, question: str, text: str) -> str:
+    haystack = f"{gate}\n{question}\n{text}".lower()
+    if any(marker in haystack for marker in USER_DECISION_MARKERS):
+        return "user"
+    if any(marker in haystack for marker in WORKER_LOCAL_DECISION_MARKERS):
+        return "worker"
+    return "user"
 
 
 def stop_gate_from_task(task: Task) -> Optional[dict[str, object]]:
@@ -78,6 +111,7 @@ def stop_gate_from_task(task: Task) -> Optional[dict[str, object]]:
     question = field_value(lines, "Question") or field_value(lines, "Decision Needed") or task.path.stem
     recommended = field_value(lines, "Recommended")
     options = list_after_field(lines, "Options")
+    owner = decision_owner(gate, question, text)
     return {
         "task": task.path.name,
         "role": task.role,
@@ -86,21 +120,35 @@ def stop_gate_from_task(task: Task) -> Optional[dict[str, object]]:
         "question": question,
         "options": options,
         "recommended": recommended,
-        "action": "Ask the user through T0 only; do not ask the user to manage T1/T2/T3.",
+        "decision_owner": owner,
+        "requires_user": owner == "user",
+        "action": (
+            "Ask the user through T0 only; do not ask the user to manage T1/T2/T3."
+            if owner == "user"
+            else "Return this to the owning worker; T1/T2/T3 must decide role-local technical choices directly."
+        ),
     }
 
 
 def report_stop_gates(root: Path) -> dict[str, object]:
     gates = []
+    worker_decisions = []
     for task in discover_tasks(root):
         gate = stop_gate_from_task(task)
-        if gate is not None:
+        if gate is None:
+            continue
+        if gate.get("requires_user") is False:
+            worker_decisions.append(gate)
+        else:
             gates.append(gate)
     gates.sort(key=lambda item: str(item["task"]))
+    worker_decisions.sort(key=lambda item: str(item["task"]))
     return {
         "kind": "taskboard-t0-stop-gates",
         "stop_gate_count": len(gates),
         "stop_gates": gates,
+        "worker_decision_count": len(worker_decisions),
+        "worker_decisions": worker_decisions,
         "boundary": T0_STOP_GATE_BOUNDARY,
     }
 
@@ -108,11 +156,16 @@ def report_stop_gates(root: Path) -> dict[str, object]:
 def format_text(payload: dict[str, object]) -> str:
     lines = [
         f"stop_gate_count={payload['stop_gate_count']}",
+        f"worker_decision_count={payload['worker_decision_count']}",
         f"boundary={payload['boundary']}",
     ]
     for gate in payload["stop_gates"]:
         lines.append(
             f"- task={gate['task']} gate={gate['gate']} question={gate['question']} recommended={gate['recommended']}"
+        )
+    for gate in payload["worker_decisions"]:
+        lines.append(
+            f"- worker-local task={gate['task']} gate={gate['gate']} action={gate['action']}"
         )
     return "\n".join(lines)
 

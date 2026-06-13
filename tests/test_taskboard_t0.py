@@ -68,6 +68,9 @@ class TaskboardT0Test(unittest.TestCase):
         self.assertIn("Continue cycling this role while unblocked T2 work is available", output["target"])
         self.assertIn("Do not terminate just because this role queue is empty", output["target"])
         self.assertIn("refresh your heartbeat at the start of each cycle", output["target"])
+        self.assertIn("Interactive prompt contract", output["target"])
+        self.assertIn("Do not open interactive choice prompts", output["target"])
+        self.assertIn("role-local, reversible technical choices", output["target"])
         self.assertIn("T0 manager-only", output["boundary"])
         self.assertIn("不直接执行开发任务", output["boundary"])
         self.assertEqual(

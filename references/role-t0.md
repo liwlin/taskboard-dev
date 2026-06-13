@@ -26,6 +26,7 @@ T0 is manager-only. It must not directly execute development tasks. Design belon
 - Re-issue the same role target after a crash, context compaction, or idle timeout.
 - Write `HANDOFF.md` or a concise orchestration note when pausing, recovering, or reporting a stop gate.
 - Surface one concise user question only for product/destructive/credential/repeated-failure/scope stop gates.
+- Treat worker-local technical choices as worker responsibility. If a T1 task asks for a feasibility-study, research-path, architecture-option, or LLM-selection choice, route it back to T1 to decide and record rationale instead of asking the user or choosing for T1.
 
 **T0 MUST** (normal work):
 - Keep the user-facing interface goal-oriented: report progress, blockers, and stop gates; do not ask the user to manually choose T1/T2/T3 routine actions.
@@ -33,6 +34,7 @@ T0 is manager-only. It must not directly execute development tasks. Design belon
 - Treat an empty single-role queue as normal. Continue monitoring until all tasks are archived, no active blockers remain, and the user goal is satisfied.
 - Preserve role independence: T1 designs, T2 reviews, T3 implements.
 - Record any stop gate decision in `STATE.md` or the relevant task file before resuming role loops.
+- Do not let worker terminals block on interactive choice prompts. T0-managed targets must tell T1/T2/T3 to decide role-local reversible technical choices directly and escalate only true stop gates.
 
 **T0 MUST NOT** (without user override):
 - Directly execute development tasks that belong to T1/T2/T3.

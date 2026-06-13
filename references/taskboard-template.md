@@ -1,4 +1,4 @@
-# TASKBOARD v4.5.36 Templates
+# TASKBOARD v4.5.37 Templates
 
 ## Directory Structure (auto-generated on first run)
 
@@ -108,6 +108,7 @@ Current v4.4 recovery rules:
 - `taskboard_progress.py` reports `resume_command`, `t0_supervisor_state`, queue metrics, assignment state, latest event recovery data, completion audit state, fallback launcher state, stalled recovery state, and `cold_resume_readiness` for the current worker TASK.
 - `taskboard_watchdog.py --execute` resumes only T0 from the recorded `resume_command` when the T0 supervisor snapshot is stale or missing; it returns `taskboard-t0-watchdog` and must not launch or manage T1/T2/T3 directly.
 - Stop gates are aggregated through T0: progress exposes `decision_command`, and `taskboard_decide.py` records the user's answer before T1 continues.
+- Worker-local technical choices are not user stop gates. T1/T2/T3 must not open interactive select/radio prompts; T1 decides feasibility-study or LLM-selection paths directly, records the rationale, and continues.
 - Completion is gated by empty active queues, `STATE.md` goal-complete sentinel, archived TASK evidence, and dev-log completion evidence.
 - Assignment lease expiry, pending-ack timeout, stalled TASK detection, launch lease suppression, checkout-owner conflicts, launcher failures, and fallback launchers are handled inside T0; user action should remain T0-level.
 - Cross-day cold resume: cold start is the default correctness path. Terminal identity is role-bound; topic identity is TASK-bound. T0 reloads `.taskboard/t0/goal.json`, regenerates `.taskboard/targets/taskboard-T*.md`, and fresh workers recover topic from TASKBOARD state, stable docs, current TASK, history, unchecked Pending, `Current Instruction`, and scoped `git status`. `claude --resume` is only an optimization for the same role, same TASK, and same TASK version. Never treat a resumed chat session as authoritative; stale chat context loses to the board. After every Pending item completion, update the TASK immediately and refresh Current Instruction to the next concrete step.

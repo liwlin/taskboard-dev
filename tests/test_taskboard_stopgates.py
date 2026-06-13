@@ -52,7 +52,40 @@ class TaskboardStopGatesTest(unittest.TestCase):
         self.assertIn("beta banner", payload["stop_gates"][0]["question"])
         self.assertEqual(payload["stop_gates"][0]["options"], ["A: Show to everyone", "B: Show only to admins"])
         self.assertEqual(payload["stop_gates"][0]["recommended"], "B")
+        self.assertTrue(payload["stop_gates"][0]["requires_user"])
+        self.assertEqual(payload["stop_gates"][0]["decision_owner"], "user")
+        self.assertEqual(payload["worker_decision_count"], 0)
         self.assertIn("T0 aggregates stop gates", payload["boundary"])
+
+    def test_classifies_technical_study_choice_as_worker_local_decision(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            taskboard = root / "docs" / "taskboard"
+            taskboard.mkdir(parents=True)
+            task_name = "TASK-010.v1.T1-decision.md"
+            (taskboard / task_name).write_text(
+                """# Decide study path
+
+**Wave**: 1
+**Gate**: Technical feasibility study choice
+**Question**: Which LLM selection path should T1 evaluate first?
+**Options**:
+- A: Compare multiple providers and recommend a shortlist
+- B: Assume one provider and skip comparison
+**Recommended**: A
+""",
+                encoding="utf-8",
+            )
+
+            payload = self.run_stopgates(root)
+
+        self.assertEqual(payload["stop_gate_count"], 0)
+        self.assertEqual(payload["worker_decision_count"], 1)
+        decision = payload["worker_decisions"][0]
+        self.assertEqual(decision["task"], task_name)
+        self.assertFalse(decision["requires_user"])
+        self.assertEqual(decision["decision_owner"], "worker")
+        self.assertIn("must decide role-local technical choices directly", decision["action"])
 
 
 if __name__ == "__main__":

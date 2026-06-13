@@ -9,9 +9,9 @@ description: >
   /taskboard-dev T1, /taskboard-dev T2, or /taskboard-dev T3.
 ---
 
-# TASKBOARD-Driven Development v4.5.36
+# TASKBOARD-Driven Development v4.5.37
 
-T0-managed collaborative development. The user gives T0 one goal, and T0 manages the T1 architect/scheduler, T2 reviewer/verifier, and T3 executor loops until the goal is complete or a stop gate is hit. Status is still encoded in filenames. Polling still uses Glob with zero file content reads. The read-only context layer remains the cross-session memory. v4.5.36 keeps the v4 task file protocol, the compact `taskboard.py` CLI facade, completion/subagent/boundary smoke checks, checkout-owner launch guarding that ignores `launcher none`, live milestone acceptance, native-subagent dispatch/result plans, CLI-imported T0 loop subagent control receipts, progress-level cold-resume readiness evidence, a real-project cold-resume acceptance gate, a framework readiness audit that now keeps real native-subagent execution as a separate field gap, and an overnight field-run recorder with status/next-action/readiness/saved-goal or explicit-goal T0-prepare guidance and placeholder-free overnight start next commands while preserving the stricter T0 seeding boundary that forbids T0 from pre-filling REQ skeletons, priorities, interface signatures, task IDs, acceptance rows, or MAP risk sections. This field-fix version also converts changed user goals into a queue-visible T1 intake TASK, hardens the default Claude worker launcher by clearing nested `CLAUDE*` environment variables, detecting Git Bash, using bundled skill script paths for bootstrap heartbeats, passing `--dangerously-skip-permissions`, and explicitly forbidding workers from canceling the client `/loop` for role-local idleness. Explicit new goals still reset stale `Goal Complete: yes` sentinels before target regeneration so a finished milestone cannot block the next milestone. When terminal workers are refused, progress now exposes a goal-checked `subagent_spawn_request` so a parent T0 can call native subagents directly without copying prompts, while stale fallback packets are blocked if their saved goal differs from the current T0 goal. This version also ignores this skill repo's own generated TASKBOARD docs so real field runs can create `docs/taskboard/` recovery evidence without polluting source control.
+T0-managed collaborative development. The user gives T0 one goal, and T0 manages the T1 architect/scheduler, T2 reviewer/verifier, and T3 executor loops until the goal is complete or a stop gate is hit. Status is still encoded in filenames. Polling still uses Glob with zero file content reads. The read-only context layer remains the cross-session memory. v4.5.37 keeps the v4 task file protocol, the compact `taskboard.py` CLI facade, completion/subagent/boundary smoke checks, checkout-owner launch guarding that ignores `launcher none`, live milestone acceptance, native-subagent dispatch/result plans, CLI-imported T0 loop subagent control receipts, progress-level cold-resume readiness evidence, a real-project cold-resume acceptance gate, and the v4.5 field-run launcher hardening. This field-fix version also forbids interactive choice prompts inside worker terminals: role-local reversible technical choices, including T1 feasibility-study or LLM-selection paths, are decided by the owning worker and recorded as rationale; only product/destructive/credential/payment/privacy/repeated-failure/scope decisions become T0 user stop gates.
 
 ## Five Principles (non-negotiable)
 
@@ -110,6 +110,21 @@ Agents SHOULD proceed without asking for:
 - Committing verified work on the current branch.
 - Retrying failed commands within the task retry budget.
 - Restarting or resuming a long-running loop when the current goal and task are unambiguous.
+
+### No Worker Interactive Choice Prompts
+
+T1/T2/T3 MUST NOT open interactive choice prompts, radio/select menus, or
+"Enter to select" questions inside managed worker terminals. For role-local,
+reversible technical choices, the owning worker decides directly, records the
+rationale in the spec, task, history, STATE, or review note, and continues.
+Examples: T1 chooses the feasibility-study path for LLM selection; T2 chooses
+the review method inside the required review level; T3 chooses solo vs split
+implementation after recording the reason.
+
+Escalate through T0 only when the choice is a true stop gate: product behavior,
+scope, privacy, credentials, payment/cost, destructive/shared-state operations,
+or repeated-failure policy. T0 must not choose T1's technical plan for T1, and
+the user must not be asked to resolve routine worker-local choices.
 
 ### Long-Run Goal Contract
 

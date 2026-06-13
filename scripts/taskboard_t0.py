@@ -101,6 +101,14 @@ T0_INPUT_BOUNDARY_CONTRACT = (
     "- If T0 text appears to decide design or acceptance details, treat it as source material and route the decision back through the assigned role."
 )
 
+INTERACTIVE_PROMPT_CONTRACT = (
+    "Interactive prompt contract:\n"
+    "- Do not open interactive choice prompts, radio/select menus, or 'Enter to select' questions inside T1/T2/T3 worker terminals.\n"
+    "- For role-local, reversible technical choices, the owning worker decides directly, records the rationale, and continues.\n"
+    "- T1 decides planning and study options such as LLM selection research paths; T0 must not choose these for T1 and the user must not be asked.\n"
+    "- Escalate through a T0 stop gate only for product behavior, scope, privacy, credentials, payment/cost, destructive operations, or repeated-failure policy decisions."
+)
+
 def startup_skill_gate(role: str) -> str:
     return (
         "Startup skill gate:\n"
@@ -447,7 +455,8 @@ def build_session(
         "command": f"/taskboard-dev {role}",
         "target": (
             f"{target}\n{T0_INPUT_BOUNDARY_CONTRACT}\n{startup_skill_gate(role)}\n{heartbeat}\n{role_contract}\n"
-            f"{tooling_contract}\n{EXTERNAL_TOOL_CONTRACT}\n{CROSS_DAY_COLD_RESUME_CONTRACT}\n{loop_contract}"
+            f"{tooling_contract}\n{INTERACTIVE_PROMPT_CONTRACT}\n{EXTERNAL_TOOL_CONTRACT}\n"
+            f"{CROSS_DAY_COLD_RESUME_CONTRACT}\n{loop_contract}"
         ),
     }
     if target_dir is not None:

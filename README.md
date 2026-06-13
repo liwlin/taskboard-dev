@@ -2,7 +2,7 @@
 
 `taskboard-dev` 是一个给 Claude Code / OpenAI Codex 等 agent CLI 使用的 **TASKBOARD 全自动流程开发 skill**。用户把目标交给 T0，T0 自动管理 T1 架构调度、T2 审核验证、T3 执行提交三个长期运行角色，通过文件名状态机驱动任务流转，适合 5–20 个任务规模的 milestone / feature batch。
 
-当前版本：**v4.5.36**
+当前版本：**v4.5.37**
 
 ## 核心优势
 
@@ -81,8 +81,8 @@ git clone <YOUR_GITHUB_REPO_URL> ~/.claude/skills/taskboard-dev
 脚本会生成：
 
 ```text
-dist/taskboard-dev-v4.5.36.tar.gz
-dist/taskboard-dev-v4.5.36.zip
+dist/taskboard-dev-v4.5.37.tar.gz
+dist/taskboard-dev-v4.5.37.zip
 ```
 
 解压后把 `taskboard-dev/` 目录复制到你的 agent CLI skills 目录即可。
@@ -102,6 +102,8 @@ python scripts/taskboard_start.py --goal "<user goal>"
 默认使用 Windows Terminal 创建/恢复 `taskboard-T1/T2/T3`，并把每个 worker 的角色目标写入 `.taskboard/targets/taskboard-T*.md`；默认 Claude 启动还会生成 `.taskboard/targets/taskboard-T*.launch.ps1`，Windows Terminal 只执行短 `powershell -File` 命令。脚本会先清理继承的 `CLAUDE*` 环境变量、探测 Git Bash 并设置 `CLAUDE_CODE_GIT_BASH_PATH`，再用 skill 内置脚本路径 bootstrap-refresh `.taskboard/alive/T{N}` 并写 launched session heartbeat，然后设置 `TASKBOARD_TARGET_FILE` 指向对应 UTF-8 target 文件，最后用 `/loop 2m /taskboard-dev T{N}` 和 `--dangerously-skip-permissions` 启动 Claude。这样 worker 默认持续循环，不会只跑一回合后停在交互提示符，也避免通过 PowerShell、Windows Terminal 或 `claude.exe` argv 内联传递超长 prompt。只传 `--goal` 就会进入一键自动模式：执行 T0 管理面的启动/恢复命令，并持续运行到目标完成或触发停止门。可以追加 `--fallback-launcher powershell` 或重复追加多个 fallback launcher；当主 launcher 失败时，T0 会自动按顺序重试备用 launcher，而不是立刻要求用户接管 T1/T2/T3。如果没有传入目标且没有保存的目标，T0 会在第一轮 `needs-goal` 后停下并要求用户给 T0 一个目标，不会无意义空转。只做调度检查时显式加 `--dry-run --iterations 1 --launcher none`。Codex 或其他客户端仍可通过 `--agent-template 'codex --prompt "{target}"'` 或支持的 `{target_file}` 模板覆盖默认值。
 
 当运行中的项目收到新的显式目标时，T0 不再只改 `.taskboard/targets/taskboard-T1.md` 文本；它会创建一个 `T1-方案需修改` intake TASK，让已经在 `/loop` 中的 T1 从 TASKBOARD 文件名自动接手。该 TASK 只携带用户目标和边界，不会预填 REQ、优先级、架构、验收或任务拆分。
+
+worker 终端不得弹出交互式选项菜单、radio/select 或 `Enter to select` 问题。T1/T2/T3 对角色职责内、可逆的技术选择直接决策并记录理由；例如 T1 做 LLM 可行性研究时应自行选择保守的信息收集路径，而不是让用户或 T0 代选。只有产品行为、范围、隐私、凭据、付费/成本、破坏性操作或重复失败策略才升级为 T0 stop gate。
 
 执行 worker launcher 前，T0 默认会从 `--agent-template` 解析首个 agent command 并检查它是否在 PATH 中；默认 Claude 模板还会运行一次最小 `claude -p` readiness probe，而不是只相信 `claude auth status` 或 PATH。命令不存在会在启动 T1/T2/T3 前进入 `config-error`，持久化错误并要求修正 T0 配置。需要自定义 CLI/auth 检查时，使用 `--agent-preflight-command "<safe check command>"`，例如按当前客户端选择一个不会修改仓库的登录/版本/健康检查命令；该命令返回普通非零结果时错误文本会包含 `agent preflight command failed`。如果默认 readiness 或自定义 preflight 输出包含 `API Error: 403`、`Request not allowed`、`Failed to authenticate` 等托管子进程认证/权限拒绝线索，T0 会把 `agent_preflight.state` 标记为 `spawn-refused`，不再继续执行会失败的 launcher，而是直接写出下面的用户自有终端启动脚本。T0 可先运行 `python scripts/taskboard.py --root . launch-probe --launcher windows-terminal`，读取机器可读的 `recommended_backend`：`terminal` 表示使用 T0-managed terminal launcher，`subagent` 表示直接使用 native subagent fallback，`fix-config` 表示先修 T0 启动配置；这个探测是只读的，不能把 T1/T2/T3 管理转交给用户。高级用户可以用 `--no-agent-preflight` 或 `TASKBOARD_SKIP_DEFAULT_CLAUDE_READINESS=1` 关闭这一步，但默认建议保留，避免 Claude/Codex 等 agent CLI 未安装、未登录、托管子进程被拒绝或命令模板写错时把失败留在子终端里。
 
@@ -418,7 +420,7 @@ agent 应自动执行常规开发动作，只在以下情况停下来请求用�
 可选指定版本：
 
 ```bash
-VERSION=v4.5.36 ./scripts/package.sh
+VERSION=v4.5.37 ./scripts/package.sh
 ```
 
 生成产物位于 `dist/`，该目录默认不提交。
