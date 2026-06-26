@@ -27,17 +27,12 @@
 │   └── test_t0_contract.py          # T0 协议 smoke test
 └── scripts/
     ├── package.sh                   # 生成发布包
-    ├── taskboard.py                 # v4.5 compact CLI: status/next/move/alive/cycle/launch-probe/stall/decide
+    ├── taskboard.py                 # v4.5 compact CLI: status/next/move/alive/cycle/launch-probe/stall/decide/verify
     ├── taskboard_t0.py              # 生成 T0 自动创建/恢复角色终端的调度计划
     ├── taskboard_loop.py            # T0 supervisor loop: session probe + queue health + dispatch
-    ├── taskboard_demo.py            # 生成可重复的 T0 dry-run TASKBOARD 示例
-    ├── taskboard_e2e_smoke.py       # 验证 T0 目标到 worker 认领、归档和 completion-ready 的闭环
-    ├── taskboard_cold_resume_smoke.py # 验证隔夜 fresh worker 从 TASKBOARD 恢复主题
     ├── taskboard_cold_resume_acceptance.py # 验收真实冷恢复证据
     ├── taskboard_framework_readiness.py # 汇总全流程框架 readiness 与剩余 field gaps
     ├── taskboard_overnight_field_run.py # 记录真实隔夜 field run 的 start/resume/verify 证据
-    ├── taskboard_t0_boundary_smoke.py # 验证 T0 dry-run 不写 worker-owned artifacts
-    ├── taskboard_subagent_smoke.py  # 验证 T0 native-subagent 后备调度 ack/done/retry 闭环
     ├── taskboard_subagent_acceptance.py # 验收真实 native-subagent 派发证据
     ├── taskboard_live_milestone_acceptance.py # 验收真实 T0-managed milestone 证据
     ├── taskboard_completion.py      # T0 completion evidence audit
@@ -112,7 +107,7 @@ worker 终端不得弹出交互式选项菜单、radio/select 或 `Enter to sele
 完整的原生子代理后备调度包会写入 `.taskboard/t0/subagent-fallback.json`，其 `kind` 为 `taskboard-subagent-fallback-packet`，包含可恢复派发的 `subagent_prompts`。`taskboard_progress.py` 会从 `.taskboard/t0/latest.json`、append-only event log 和这个 packet 文件恢复 `subagent_fallback_available`、`subagent_fallback_packet_available`、`subagent_fallback_packet_state`、`subagent_fallback_packet_file`、`subagent_prompt_count` 和 `subagent_prompt_roles`，因此 T0 重启或 latest snapshot 丢失时仍能拿回完整子代理派发材料，而不是退回让用户分别处理 worker。packet 会绑定生成时的 T0 goal；如果当前 `.taskboard/t0/goal.json` 与 packet goal 不一致，progress 会把它标为 `stale-goal`，`subagent plan` 不会派发旧 prompt。
 
 T0 使用原生子代理后备调度时，不需要用户手动复制 prompts。T0 可以直接读取 `python scripts/taskboard_progress.py --root . --format json` 的 `subagent_spawn_request`；当 `action=spawn-native-subagent` 时，T0 用其中的 `prompt` 调用当前客户端的原生子代理工具，并用返回的 `ack_command` 记录 agent id、spawn tool、agent nickname 和 prompt hash。也可以运行 `python scripts/taskboard.py --root . subagent plan` 获取同一机器可读控制动作。子代理返回最终结果后，T0 用 `done_command` 或 `fail_command` 记录完成/失败，并附带 native wait/result metadata；需要重试失败角色时，用 `retry_command` 把旧记录归入 `attempts` 并重新进入 pending 队列。`python scripts/taskboard.py --root . subagent status` 会从 `.taskboard/t0/subagent-fallback.json` 和 `.taskboard/t0/subagents.json` 汇总 `pending_roles` / `active_roles` / `completed_roles` / `failed_roles`，让 T0 重启后继续派发或处理失败角色，而不是让用户接管。`taskboard_loop.py` 在生成 native-subagent fallback packet 后也会输出 `subagent_control`；外层集成可用 `--native-spawn-receipt-json` / `--native-spawn-receipt-file` 和 `--native-result-receipt-json` / `--native-result-receipt-file` 注入真实 native spawn/result receipt，loop 会自动写入 `subagent_ack` / `subagent_result` 并推进到下一角色计划。
-真实 native-subagent 后端跑完后，用 `python scripts/taskboard_subagent_acceptance.py --root . --require-real-agent-ids --require-spawn-evidence --require-result-evidence` 验收证据。它会检查 fallback packet、T1/T2/T3 prompt 隔离契约、ack/result 记录、完成摘要、真实 agent id、`spawn_receipt`、`result_receipt`、`completion_receipt`、spawn tool、agent nickname、prompt_hash 和 summary_hash 一致性；smoke/test/manual 占位 id 会被拒绝，避免把脚本模拟误报为实战通过。
+真实 native-subagent 后端跑完后，用 `python scripts/taskboard.py --root . verify subagent --require-real-agent-ids --require-spawn-evidence --require-result-evidence` 验收证据。它会检查 fallback packet、T1/T2/T3 prompt 隔离契约、ack/result 记录、完成摘要、真实 agent id、`spawn_receipt`、`result_receipt`、`completion_receipt`、spawn tool、agent nickname、prompt_hash 和 summary_hash 一致性；smoke/test/manual 占位 id 会被拒绝，避免把脚本模拟误报为实战通过。
 
 如果当前客户端支持原生隔离子代理而不适合创建终端，T0 可用 `python scripts/taskboard_t0.py --goal "<user goal>" --mode subagent --format json` 生成 `taskboard-subagent-backend` 输出。该模式返回 `subagent_prompts`，每个 prompt 都要求子代理读取 `SKILL.md` 和对应 `references/role-t*.md`，并使用嵌入的 T0 target 作为角色 inbox；它不会生成 shell `launch_commands`，也不会把 T0 的私有推理或其他 worker chat context 传给子代理。
 
@@ -155,7 +150,7 @@ Cross-day cold resume: cold start is the default correctness path. Terminal iden
 真实项目的隔夜恢复声明应再跑：
 
 ```bash
-python scripts/taskboard_cold_resume_acceptance.py --root .
+python scripts/taskboard.py --root . verify cold-resume
 ```
 
 它只读调用 progress，拒绝 smoke/test/demo starter mode、缺失 T0 控制面证据、checkout-owner conflict、未选中 worker TASK、`cold_resume_readiness` 非 `ready`、缺失 `Current Instruction` / unchecked Pending / History / Files / scoped `git status` 等情况。通过它表示当前项目具备 fresh worker 冷启动恢复证据，不表示整个 milestone 已完成。
@@ -163,10 +158,10 @@ python scripts/taskboard_cold_resume_acceptance.py --root .
 记录真实隔夜 field run：
 
 ```bash
-python scripts/taskboard_overnight_field_run.py --root . start --run-id "<field-run-id>"
-python scripts/taskboard_overnight_field_run.py --root . resume
-python scripts/taskboard_overnight_field_run.py --root . verify
-python scripts/taskboard_overnight_field_run.py --root . status
+python scripts/taskboard.py --root . verify overnight start --run-id "<field-run-id>"
+python scripts/taskboard.py --root . verify overnight resume
+python scripts/taskboard.py --root . verify overnight verify
+python scripts/taskboard.py --root . verify overnight status
 ```
 
 该 recorder 只写 `.taskboard/t0/overnight-field-run.json` 这一份 T0 控制面证据。`start` 要求当前真实冷恢复验收通过，`resume` 要求第二天重开 worker 后再次通过冷恢复验收并满足 elapsed 门槛，`verify` 要求 live milestone acceptance 通过，`status` 只读显示当前阶段、下一条命令、下一关卡是否 ready、blocker 列表，以及 blocked 时应先运行的 T0 prepare command；如果 `.taskboard/t0/goal.json` 已有目标，prepare command 会复用保存目标，否则可用 `status --goal "<user goal>"` 生成无占位 prepare command，且不会写入 goal 或制造 field-run 证据。The status `next_command` omits `--run-id` for the `start` stage so the recorder can auto-generate a run id; explicit `--run-id` remains available for manually named field runs. 它不会启动 worker、编辑 TASKBOARD 任务、实现代码或制造 T1/T2/T3 证据。
@@ -174,7 +169,7 @@ python scripts/taskboard_overnight_field_run.py --root . status
 查看整个自动开发框架距离最终目标的 readiness：
 
 ```bash
-python scripts/taskboard_framework_readiness.py --root .
+python scripts/taskboard.py --root . verify readiness
 ```
 
 该 audit 只读检查一键 T0、T0 manager-only 边界、自动 worker 管理、terminal/subagent 后端、跨日冷恢复、真实 field acceptance gates、发布/安装一致性，并把尚未完成的真实隔夜 field run 或真实 native-subagent T1/T2/T3 派发证据显示为 `state=field-verification-required`。这个状态是目标剩余缺口，不是发布失败。
@@ -324,26 +319,21 @@ By default, the loop stops after the first `stop-gate` iteration so T0 can wait 
 
 The stop-gate loop output includes `decision_command`, pointing at `taskboard_decide.py` with the selected task. T0 can show that command directly after the user answers, without asking the user to inspect TASKBOARD filenames.
 
-可重复 dry-run demo：
+统一验证入口：
 
 ```bash
-python scripts/taskboard_demo.py --root .taskboard-demo --with-heartbeats
-python scripts/taskboard_loop.py --root .taskboard-demo --goal "Ship demo" --iterations 1
-python scripts/taskboard_e2e_smoke.py
-python scripts/taskboard_cold_resume_smoke.py
-python scripts/taskboard_cold_resume_acceptance.py --root .
-python scripts/taskboard_overnight_field_run.py --root . start --run-id "<field-run-id>"
-python scripts/taskboard_overnight_field_run.py --root . resume
-python scripts/taskboard_overnight_field_run.py --root . verify
-python scripts/taskboard_overnight_field_run.py --root . status
-python scripts/taskboard_framework_readiness.py --root .
-python scripts/taskboard_t0_boundary_smoke.py
-python scripts/taskboard_subagent_smoke.py
-python scripts/taskboard_subagent_acceptance.py --root . --require-real-agent-ids --require-spawn-evidence
-python scripts/taskboard_live_milestone_acceptance.py --root .
+python scripts/taskboard.py --root . verify cold-resume
+python scripts/taskboard.py --root . verify overnight start --run-id "<field-run-id>"
+python scripts/taskboard.py --root . verify overnight resume
+python scripts/taskboard.py --root . verify overnight verify
+python scripts/taskboard.py --root . verify overnight status
+python scripts/taskboard.py --root . verify readiness
+python scripts/taskboard.py --root . verify contract
+python scripts/taskboard.py --root . verify subagent --require-real-agent-ids --require-spawn-evidence --require-result-evidence
+python scripts/taskboard.py --root . verify field
 ```
 
-`taskboard_demo.py` 默认拒绝覆盖已有 `docs/`，适合用来演示 T0 如何从 demo TASKBOARD 队列中选择 T1/T2/T3，而不修改产品代码。`taskboard_e2e_smoke.py` 使用临时 TASKBOARD，跑一轮 T0 调度、模拟被选中的 worker `cycle` + heartbeat 认领任务，再归档 demo 任务、写 completion sentinel/dev-log，并确认 T0 progress 进入 `complete`；它用于验证“用户只给 T0 目标，T0 能把第一个 worker 管起来并收口完成证据”的控制面闭环，不会启动真实 Claude 或修改当前产品代码。`taskboard_cold_resume_smoke.py` 使用临时 git 仓库模拟隔夜 fresh worker：保存 T0 goal、活跃 T3 TASK、`Current Instruction`、unchecked Pending 和 scoped dirty file，然后验证 T0 从 TASKBOARD 状态恢复 T3，而不是要求用户管理 worker。`taskboard_cold_resume_acceptance.py` 用于真实项目冷恢复验收：它只读 `taskboard_progress.py` 输出，拒绝 smoke/test/demo 占位、缺失控制面证据和不完整 TASK 恢复证据。`taskboard_overnight_field_run.py` 记录真实隔夜 field run 的 start/resume/verify marker，作为 readiness 解除 `real overnight field run` gap 的证据。`taskboard_framework_readiness.py` 汇总全流程框架能力和剩余 field gap，防止把局部 smoke 或绿色单测误报为最终目标完成；它也会要求真实 native-subagent T1/T2/T3 记录通过 `taskboard_subagent_acceptance.py --require-real-agent-ids --require-spawn-evidence --require-result-evidence`。`taskboard_subagent_smoke.py` 使用临时 TASKBOARD，验证 T0 生成 native-subagent fallback packet 后能通过 `subagent next/ack/done/fail/retry` 走完 T1/T2/T3 后备派发状态机，并保留失败 attempt 历史。`taskboard_live_milestone_acceptance.py` 用于真实 field run 收口：它只读 `.taskboard/t0/latest.json`、`.taskboard/t0/events.jsonl`、T1/T2/T3 session/alive 证据、archive、STATE completion sentinel 和 dev-log，拒绝 smoke/test/manual 占位证据和 checkout-owner conflict，证明用户目标确实由 T0 管理到 milestone 完成。
+`taskboard.py verify` 是默认验证入口。`cold-resume`、`overnight`、`subagent`、`field` 只接受真实项目运行证据；`field` 仍会检查 archived TASK、completion sentinel/dev-log、T1/T2/T3 live evidence 和 checkout-owner conflict；`readiness` 汇总剩余 field gap；`contract` 检查 skill/release 文档和 T0 边界是否一致。旧的临时 demo/smoke 脚本不再作为用户入口，避免把模拟控制面误报为真实 milestone 完成。
 
 高级用户仍可手动运行 T1/T2/T3；这是兼容模式，不是默认用法：
 
@@ -373,33 +363,21 @@ python scripts/taskboard_live_milestone_acceptance.py --root .
 
 ```bash
 python scripts/taskboard_t0.py --goal "完成示例目标" --root .
-python scripts/taskboard_demo.py --root .taskboard-demo --with-heartbeats
-python scripts/taskboard_e2e_smoke.py
-python scripts/taskboard_cold_resume_smoke.py
-python scripts/taskboard_cold_resume_acceptance.py --root .
-python scripts/taskboard_overnight_field_run.py --root . start --run-id "<field-run-id>"
-python scripts/taskboard_overnight_field_run.py --root . resume
-python scripts/taskboard_overnight_field_run.py --root . verify
-python scripts/taskboard_overnight_field_run.py --root . status
-python scripts/taskboard_framework_readiness.py --root .
-python scripts/taskboard_t0_boundary_smoke.py
-python scripts/taskboard_subagent_smoke.py
+python scripts/taskboard.py --root . verify cold-resume
+python scripts/taskboard.py --root . verify overnight status
+python scripts/taskboard.py --root . verify readiness
+python scripts/taskboard.py --root . verify contract
+python scripts/taskboard.py --root . verify subagent --require-real-agent-ids --require-spawn-evidence --require-result-evidence
+python scripts/taskboard.py --root . verify field
 python scripts/taskboard_loop.py --root . --goal "完成示例目标" --iterations 1
 python scripts/taskboard_health.py --root . --stale-minutes 30
 python scripts/taskboard_sessions.py --root . probe --stale-seconds 300
 python scripts/taskboard_next.py --role T0 --root .
 python scripts/taskboard_stopgates.py --root .
 python scripts/taskboard_completion.py --root .
-python scripts/taskboard_live_milestone_acceptance.py --root .
 python scripts/verify_t0_contract.py
 python -m unittest
 ```
-
-`taskboard_t0_boundary_smoke.py` is a negative manager-boundary smoke: it runs
-T0 dry-start in an isolated root and fails if T0 creates PROJECT/MAP/
-REQUIREMENTS/STATE, TASK/archive files, source files, git files, or executed
-worker launch commands. It proves T0 startup stays manager-only before worker
-roles take over.
 
 ## 停止门
 
@@ -429,16 +407,12 @@ VERSION=v4.5.37 ./scripts/package.sh
 
 - [ ] `git diff --check`
 - [ ] `python scripts/taskboard_t0.py --goal "完成示例目标" --root .`
-- [ ] `python scripts/taskboard_demo.py --root .taskboard-demo --with-heartbeats`
-- [ ] `python scripts/taskboard_e2e_smoke.py`
-- [ ] `python scripts/taskboard_cold_resume_smoke.py`
-- [ ] `python scripts/taskboard_cold_resume_acceptance.py --root <field-run-root>` before claiming a real cold worker resume is field-verified
-- [ ] `python scripts/taskboard_overnight_field_run.py --root <field-run-root> start|resume|verify` before clearing the real overnight field-run gap
-- [ ] `python scripts/taskboard_framework_readiness.py --root .` to inspect final-goal readiness and remaining field gaps
-- [ ] `python scripts/taskboard_t0_boundary_smoke.py`
-- [ ] `python scripts/taskboard_subagent_smoke.py`
-- [ ] `python scripts/taskboard_subagent_acceptance.py --root <field-run-root> --require-real-agent-ids --require-spawn-evidence --require-result-evidence` when claiming real native-subagent backend evidence
-- [ ] `python scripts/taskboard_live_milestone_acceptance.py --root <field-run-root>` before claiming a real T0-managed milestone is complete
+- [ ] `python scripts/taskboard.py --root <field-run-root> verify cold-resume` before claiming a real cold worker resume is field-verified
+- [ ] `python scripts/taskboard.py --root <field-run-root> verify overnight start --run-id <id>`, `verify overnight resume`, then `verify overnight verify` before clearing the real overnight field-run gap
+- [ ] `python scripts/taskboard.py --root . verify readiness` to inspect final-goal readiness and remaining field gaps
+- [ ] `python scripts/taskboard.py --root . verify contract`
+- [ ] `python scripts/taskboard.py --root <field-run-root> verify subagent --require-real-agent-ids --require-spawn-evidence --require-result-evidence` when claiming real native-subagent backend evidence
+- [ ] `python scripts/taskboard.py --root <field-run-root> verify field` before claiming a real T0-managed milestone is complete
 - [ ] `python scripts/taskboard_start.py --goal "完成示例目标" --dry-run --iterations 1 --launcher none`
 - [ ] `python scripts/taskboard_loop.py --root . --goal "完成示例目标" --iterations 1`
 - [ ] `python scripts/taskboard_loop.py --root <demo-with-stop-gate> --goal "完成示例目标" --iterations 3 --interval-seconds 0` stops after one `stop-gate` iteration
@@ -448,7 +422,6 @@ VERSION=v4.5.37 ./scripts/package.sh
 - [ ] `python scripts/taskboard_next.py --role T0 --root .`
 - [ ] `python scripts/taskboard_stopgates.py --root .`
 - [ ] `python scripts/taskboard_completion.py --root .`
-- [ ] `python scripts/taskboard_live_milestone_acceptance.py --root <field-run-root>` when reporting field-run completion
 - [ ] `python scripts/verify_t0_contract.py`
 - [ ] `python -m unittest`
 - [ ] `./scripts/package.sh`

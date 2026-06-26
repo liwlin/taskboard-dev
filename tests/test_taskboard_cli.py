@@ -410,7 +410,8 @@ class TaskboardCliTest(unittest.TestCase):
         self.assertEqual(complete["state"], "complete")
         self.assertEqual(complete["action"], "run-acceptance")
         self.assertEqual(complete["role"], "")
-        self.assertIn("taskboard_subagent_acceptance.py", complete["acceptance_command"])
+        self.assertIn("taskboard.py", complete["acceptance_command"])
+        self.assertIn("verify subagent", complete["acceptance_command"])
 
     def test_subagent_done_and_fail_record_worker_results(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -499,6 +500,29 @@ class TaskboardCliTest(unittest.TestCase):
         self.assertEqual(retry_ack["record"]["agent_id"], "agent-t2-retry")
         self.assertEqual(len(retry_ack["record"]["attempts"]), 1)
         self.assertEqual(retry_ack["record"]["attempts"][0]["summary"], "review timeout")
+
+    def test_verify_release_runs_release_consistency_from_unified_cli(self):
+        returncode, stdout = self.run_cli(ROOT, "verify", "release")
+        payload = json.loads(stdout)
+
+        self.assertEqual(returncode, 0)
+        self.assertEqual(payload["kind"], "taskboard-verify")
+        self.assertEqual(payload["suite"], "release")
+        self.assertEqual(payload["state"], "passed")
+        self.assertEqual(payload["payload"]["script"], "verify_release_consistency.py")
+
+    def test_verify_cold_resume_returns_failed_acceptance_payload(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            returncode, stdout = self.run_cli(root, "verify", "cold-resume", ok=False)
+            payload = json.loads(stdout)
+
+        self.assertNotEqual(returncode, 0)
+        self.assertEqual(payload["kind"], "taskboard-verify")
+        self.assertEqual(payload["suite"], "cold-resume")
+        self.assertEqual(payload["state"], "failed")
+        self.assertEqual(payload["payload"]["kind"], "taskboard-cold-resume-acceptance")
+        self.assertEqual(payload["payload"]["state"], "failed")
 
 
 if __name__ == "__main__":

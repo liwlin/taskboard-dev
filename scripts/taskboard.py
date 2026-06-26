@@ -9,6 +9,7 @@ from argparse import ArgumentParser
 from pathlib import Path
 import json
 import os
+import subprocess
 import sys
 import time
 from typing import Optional
@@ -258,6 +259,110 @@ def move_payload(root: Path, task_name: str, new_status: str, note: str = "") ->
     }
 
 
+def run_script_payload(root: Path, script_name: str, script_args: list[str]) -> tuple[int, dict[str, object]]:
+    command = [
+        sys.executable,
+        str(Path(__file__).resolve().parent / script_name),
+        "--root",
+        str(root),
+        "--format",
+        "json",
+        *script_args,
+    ]
+    result = subprocess.run(
+        command,
+        cwd=root,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        check=False,
+    )
+    try:
+        payload = json.loads(result.stdout)
+    except json.JSONDecodeError:
+        payload = {
+            "kind": "taskboard-verify-subprocess",
+            "state": "failed",
+            "script": script_name,
+            "returncode": result.returncode,
+            "output": result.stdout,
+        }
+    return result.returncode, payload
+
+
+def run_plain_script(root: Path, script_name: str, script_args: list[str]) -> tuple[int, dict[str, object]]:
+    command = [
+        sys.executable,
+        str(Path(__file__).resolve().parent / script_name),
+        *script_args,
+    ]
+    result = subprocess.run(
+        command,
+        cwd=root,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        check=False,
+    )
+    return result.returncode, {
+        "kind": "taskboard-verify-subprocess",
+        "state": "passed" if result.returncode == 0 else "failed",
+        "script": script_name,
+        "returncode": result.returncode,
+        "output": result.stdout.strip(),
+    }
+
+
+def verify_payload(root: Path, suite: str, args) -> dict[str, object]:
+    if suite == "cold-resume":
+        exit_code, payload = run_script_payload(root, "taskboard_cold_resume_acceptance.py", [])
+    elif suite == "field":
+        script_args = []
+        for role in args.role:
+            script_args.extend(["--role", role])
+        exit_code, payload = run_script_payload(root, "taskboard_live_milestone_acceptance.py", script_args)
+    elif suite == "subagent":
+        script_args = []
+        for role in args.role:
+            script_args.extend(["--role", role])
+        if args.require_real_agent_ids:
+            script_args.append("--require-real-agent-ids")
+        if args.require_spawn_evidence:
+            script_args.append("--require-spawn-evidence")
+        if args.require_result_evidence:
+            script_args.append("--require-result-evidence")
+        exit_code, payload = run_script_payload(root, "taskboard_subagent_acceptance.py", script_args)
+    elif suite == "readiness":
+        exit_code, payload = run_script_payload(root, "taskboard_framework_readiness.py", [])
+    elif suite == "overnight":
+        script_args = [args.overnight_command]
+        if args.min_elapsed_seconds is not None:
+            script_args.extend(["--min-elapsed-seconds", str(args.min_elapsed_seconds)])
+        if args.run_id:
+            script_args.extend(["--run-id", args.run_id])
+        if args.force:
+            script_args.append("--force")
+        if args.goal:
+            script_args.extend(["--goal", args.goal])
+        exit_code, payload = run_script_payload(root, "taskboard_overnight_field_run.py", script_args)
+    elif suite == "contract":
+        exit_code, payload = run_plain_script(root, "verify_t0_contract.py", [])
+    elif suite == "release":
+        exit_code, payload = run_plain_script(root, "verify_release_consistency.py", [])
+    else:
+        raise ValueError(f"unknown verify suite: {suite}")
+
+    return {
+        "kind": "taskboard-verify",
+        "suite": suite,
+        "root": str(root),
+        "state": "passed" if exit_code == 0 else "failed",
+        "exit_code": exit_code,
+        "payload": payload,
+        "_exit_code": exit_code,
+    }
+
+
 def build_parser() -> ArgumentParser:
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--root", default=".", help="Project root containing docs/taskboard")
@@ -297,6 +402,31 @@ def build_parser() -> ArgumentParser:
     move_parser.add_argument("task")
     move_parser.add_argument("status")
     move_parser.add_argument("--note", default="")
+
+    verify_parser = subparsers.add_parser("verify", help="Run consolidated TASKBOARD verification suites")
+    verify_subparsers = verify_parser.add_subparsers(dest="verify_suite", required=True)
+    verify_subparsers.add_parser("cold-resume", help="Verify real cold-resume evidence")
+    verify_subparsers.add_parser("field", help="Verify real milestone field-run evidence").add_argument(
+        "--role",
+        action="append",
+        choices=("T1", "T2", "T3"),
+        default=[],
+        help="Required worker role; defaults to T1/T2/T3",
+    )
+    verify_subagent = verify_subparsers.add_parser("subagent", help="Verify native-subagent field evidence")
+    verify_subagent.add_argument("--role", action="append", choices=("T1", "T2", "T3"), default=[])
+    verify_subagent.add_argument("--require-real-agent-ids", action="store_true")
+    verify_subagent.add_argument("--require-spawn-evidence", action="store_true")
+    verify_subagent.add_argument("--require-result-evidence", action="store_true")
+    verify_subparsers.add_parser("readiness", help="Summarize framework readiness gates")
+    verify_overnight = verify_subparsers.add_parser("overnight", help="Run overnight field-run recorder")
+    verify_overnight.add_argument("overnight_command", choices=("status", "start", "resume", "verify"), nargs="?", default="status")
+    verify_overnight.add_argument("--min-elapsed-seconds", type=int)
+    verify_overnight.add_argument("--run-id", default="")
+    verify_overnight.add_argument("--force", action="store_true")
+    verify_overnight.add_argument("--goal", default="")
+    verify_subparsers.add_parser("contract", help="Run the T0 contract verifier")
+    verify_subparsers.add_parser("release", help="Run release/install consistency verification")
 
     subagent_parser = subparsers.add_parser("subagent", help="Manage T0 native-subagent dispatch records")
     subagent_subparsers = subagent_parser.add_subparsers(dest="subagent_command", required=True)
@@ -349,6 +479,10 @@ def run(args) -> dict[str, object]:
         return record_decision(root, args.answer, args.task, args.resume_status)
     if args.command == "move":
         return move_payload(root, args.task, args.status, args.note)
+    if args.command == "verify":
+        if args.verify_suite in {"field", "subagent"} and not args.role:
+            args.role = ["T1", "T2", "T3"]
+        return verify_payload(root, args.verify_suite, args)
     if args.command == "subagent":
         if args.subagent_command == "status":
             return subagent_status_payload(root)
@@ -396,8 +530,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     except ValueError as exc:
         print(exc, file=sys.stderr)
         return 2
+    exit_code = int(payload.pop("_exit_code", 0)) if "_exit_code" in payload else 0
     print(format_output(payload, args.format))
-    return 0
+    return exit_code
 
 
 if __name__ == "__main__":

@@ -104,11 +104,11 @@ def failure_payload(root: Path, command: str, failures: list[str], marker: Optio
 def next_command(root: Path, stage: str) -> str:
     root_text = str(root.resolve())
     if stage == "start":
-        return f'python scripts/taskboard_overnight_field_run.py --root "{root_text}" start'
+        return f'python scripts/taskboard.py --root "{root_text}" verify overnight start'
     if stage == "resume":
-        return f'python scripts/taskboard_overnight_field_run.py --root "{root_text}" resume'
+        return f'python scripts/taskboard.py --root "{root_text}" verify overnight resume'
     if stage == "verify":
-        return f'python scripts/taskboard_overnight_field_run.py --root "{root_text}" verify'
+        return f'python scripts/taskboard.py --root "{root_text}" verify overnight verify'
     return ""
 
 

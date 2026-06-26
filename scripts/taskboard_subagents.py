@@ -149,7 +149,7 @@ def subagent_command_base(root: Path) -> str:
 
 def subagent_acceptance_command(root: Path) -> str:
     return (
-        f"python scripts/taskboard_subagent_acceptance.py --root {quote_cli_value(root)} "
+        f"python scripts/taskboard.py --root {quote_cli_value(root)} verify subagent "
         "--require-real-agent-ids --require-spawn-evidence --require-result-evidence"
     )
 
