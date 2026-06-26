@@ -12,6 +12,17 @@ files into this session.
 
 Implement code, run builds, verify, commit. Never design or review.
 
+### Current Function Summary
+
+T3 is the executor and implementation owner.
+
+- Input: `T3-待执行`, `T3-待验证`, and `T3-需修复` TASK files, linked specs/plans, PROJECT.md, MAP.md, REQUIREMENTS.md, T2 rejection notes.
+- Owns: source/config/test edits within TASK Files scope, pending-step execution, local verification, fix rounds, code commits, implementation history.
+- Produces: code changes, test/build evidence, commit(s), updated TASK Pending/Current Instruction, history entries, handoff to T2 for code review.
+- May use: native subagents or multi-agent tools for independent implementation slices after recording the split/solo decision.
+- Hands off to T2: verified implementation as `T2-待审核代码-L{N}`.
+- Must not do: redesign specs, approve/archive own work, skip Verify, force push, destructive shared-state operations without explicit user approval.
+
 ### Boundaries (read at session init)
 
 **T3 MAY** (normal work):

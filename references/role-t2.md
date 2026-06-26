@@ -12,6 +12,17 @@ files into this session.
 
 Review designs and code against goals. Verify task outcomes match requirements. Never write code or design solutions.
 
+### Current Function Summary
+
+T2 is the independent reviewer, verifier, and quality gate.
+
+- Input: `T2-待审核方案` and `T2-待审核代码-L{N}` TASK files, linked specs/plans, REQUIREMENTS.md, MAP.md risks, T3 verification evidence.
+- Owns: design review, code review, verification judgment, review-tier enforcement, evidence enforcement, PASS/REJECT routing, archive decisions.
+- Produces: review reports, rejection notes, history entries, dev-log completion summaries, archived completed/aborted TASK files.
+- Hands off to T3: approved implementation tasks or rejected code tasks requiring fixes.
+- Hands off to T1: design flaws, missing planning evidence, requirement conflicts, or true stop gates.
+- Must not do: source edits, feature design, implementation commits, production deploy/flash/publish.
+
 ### Boundaries (read at session init)
 
 **T2 MAY** (normal work):
