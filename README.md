@@ -84,7 +84,7 @@ dist/taskboard-dev-v4.5.37.zip
 
 ## 快速开始
 
-用户默认只需要手动打开 1 个入口终端并启动 T0。T0 收到目标后，会自动创建或恢复 `taskboard-T1`、`taskboard-T2`、`taskboard-T3` 三个受控角色终端；用户不需要手动开 4 个终端，也不需要分别给 T1/T2/T3 定义角色。
+用户默认只需要手动打开 1 个入口终端并启动 T0。T0 收到目标后会按 `--backend auto` 自动选择执行方式：简单、边界清晰的目标会在同一个 T0 终端里派发 3 个隔离的原生子代理；复杂 milestone、长期任务或用户明确要求终端隔离时，T0 会自动创建或恢复 `taskboard-T1`、`taskboard-T2`、`taskboard-T3` 三个受控角色终端。用户不需要手动开 4 个终端，也不需要分别给 T1/T2/T3 定义角色。
 
 T0 只做管理员和调度器，不直接执行开发任务。需求拆解交给 T1，审核和验证交给 T2，实现、测试、提交交给 T3。
 
@@ -92,7 +92,13 @@ T0 只做管理员和调度器，不直接执行开发任务。需求拆解交�
 
 ```bash
 python scripts/taskboard_start.py --goal "<user goal>"
+python scripts/taskboard_start.py --goal "<user goal>" --backend terminal
+python scripts/taskboard_start.py --goal "<user goal>" --backend subagent
 ```
+
+Default `--backend auto` sends simple bounded goals to isolated native subagents
+in the same T0 terminal, and sends complex milestones or explicit
+terminal/isolation requests to three managed worker terminals.
 
 默认使用 Windows Terminal 创建/恢复 `taskboard-T1/T2/T3`，并把每个 worker 的角色目标写入 `.taskboard/targets/taskboard-T*.md`；默认 Claude 启动还会生成 `.taskboard/targets/taskboard-T*.launch.ps1`，Windows Terminal 只执行短 `powershell -File` 命令。脚本会先清理继承的 `CLAUDE*` 环境变量、探测 Git Bash 并设置 `CLAUDE_CODE_GIT_BASH_PATH`，再用 skill 内置脚本路径 bootstrap-refresh `.taskboard/alive/T{N}` 并写 launched session heartbeat，然后设置 `TASKBOARD_TARGET_FILE` 指向对应 UTF-8 target 文件，最后用 `/loop 2m /taskboard-dev T{N}` 和 `--dangerously-skip-permissions` 启动 Claude。这样 worker 默认持续循环，不会只跑一回合后停在交互提示符，也避免通过 PowerShell、Windows Terminal 或 `claude.exe` argv 内联传递超长 prompt。只传 `--goal` 就会进入一键自动模式：执行 T0 管理面的启动/恢复命令，并持续运行到目标完成或触发停止门。可以追加 `--fallback-launcher powershell` 或重复追加多个 fallback launcher；当主 launcher 失败时，T0 会自动按顺序重试备用 launcher，而不是立刻要求用户接管 T1/T2/T3。如果没有传入目标且没有保存的目标，T0 会在第一轮 `needs-goal` 后停下并要求用户给 T0 一个目标，不会无意义空转。只做调度检查时显式加 `--dry-run --iterations 1 --launcher none`。Codex 或其他客户端仍可通过 `--agent-template 'codex --prompt "{target}"'` 或支持的 `{target_file}` 模板覆盖默认值。
 

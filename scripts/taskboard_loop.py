@@ -25,6 +25,7 @@ from taskboard_t0 import (
     build_subagent_prompts,
     default_target_dir,
     dispatch,
+    select_backend_policy,
     write_manual_windows_launch_scripts,
     read_goal,
     write_role_target_files,
@@ -965,6 +966,7 @@ def run_once(
     checkout_owner_lease_seconds: int = 1800,
     native_spawn_result: Optional[dict[str, object]] = None,
     native_result_receipt: Optional[dict[str, object]] = None,
+    backend_mode: str = "auto",
 ) -> dict[str, object]:
     launch_probe = build_launch_probe(launcher, agent_preflight)
     session_probe = probe_sessions(
@@ -977,7 +979,7 @@ def run_once(
         target_dir,
     )
     queue_health = report_health(root, stale_minutes, goal)
-    dispatch_plan = dispatch(root, goal, "terminal", launcher, agent_template, target_dir)
+    dispatch_plan = dispatch(root, goal, backend_mode, launcher, agent_template, target_dir)
     stop_gate_report = report_stop_gates(root)
     stop_gate_count = int(stop_gate_report.get("stop_gate_count") or 0)
     if stop_gate_count:
@@ -1014,9 +1016,10 @@ def run_once(
         }
 
     managed_sessions = dispatch_plan.get("managed_sessions", [])
+    selected_backend_mode = str(dispatch_plan.get("mode") or "")
     target_files = (
         write_role_target_files(managed_sessions)
-        if target_dir is not None and isinstance(managed_sessions, list)
+        if selected_backend_mode == "terminal" and target_dir is not None and isinstance(managed_sessions, list)
         else []
     )
     current_time = time.time()
@@ -1026,19 +1029,27 @@ def run_once(
     assignment_recovery_session_list = assignment_recovery_sessions(dispatch_plan, assignment)
     stalled_recovery_list = stalled_recoveries(queue_health, dispatch_plan)
     stalled_recovery_session_list = stalled_recovery_sessions(dispatch_plan, stalled_recovery_list)
-    assignment_recovery_command_list = build_launch_commands(
-        root,
-        assignment_recovery_session_list,
-        launcher,
-        agent_template,
+    if selected_backend_mode == "terminal":
+        assignment_recovery_command_list = build_launch_commands(
+            root,
+            assignment_recovery_session_list,
+            launcher,
+            agent_template,
+        )
+        stalled_recovery_command_list = build_launch_commands(
+            root,
+            stalled_recovery_session_list,
+            launcher,
+            agent_template,
+        )
+    else:
+        assignment_recovery_command_list = []
+        stalled_recovery_command_list = []
+    planned_launch_commands = (
+        choose_launch_commands(session_probe, dispatch_plan)
+        if selected_backend_mode == "terminal"
+        else []
     )
-    stalled_recovery_command_list = build_launch_commands(
-        root,
-        stalled_recovery_session_list,
-        launcher,
-        agent_template,
-    )
-    planned_launch_commands = choose_launch_commands(session_probe, dispatch_plan)
     used_recovery_commands = bool(session_probe.get("recovery_commands"))
     requested_launch_commands = (
         dedupe_commands(
@@ -1046,7 +1057,7 @@ def run_once(
             + assignment_recovery_command_list
             + stalled_recovery_command_list
         )
-        if execute_launches
+        if execute_launches and selected_backend_mode == "terminal"
         else planned_launch_commands
     )
     launch_state_payload = launch_state if launch_state is not None else read_launch_state(root)
@@ -1055,7 +1066,7 @@ def run_once(
     preflight_spawn_refused = bool(
         isinstance(agent_preflight, dict) and agent_preflight.get("state") == "spawn-refused"
     )
-    launch_execution_enabled = execute_launches and launcher != "none"
+    launch_execution_enabled = execute_launches and launcher != "none" and selected_backend_mode == "terminal"
     checkout_owner = (
         acquire_checkout_owner(
             root,
@@ -1070,7 +1081,24 @@ def run_once(
             "reason": "launcher-none" if launcher == "none" else "launches-disabled",
         }
     )
-    if launch_execution_enabled and preflight_spawn_refused:
+    if selected_backend_mode == "subagent" and dispatch_plan.get("state") == "dispatch":
+        source_sessions = dispatch_plan.get("managed_sessions", [])
+        if isinstance(source_sessions, list):
+            policy = dispatch_plan.get("backend_policy", {})
+            policy_payload = policy if isinstance(policy, dict) else {}
+            fallback_reason = (
+                "auto-simple-goal"
+                if policy_payload.get("reason") == "simple-goal"
+                else "native-subagent-backend"
+            )
+            subagent_fallback = build_subagent_fallback(
+                dispatch_plan,
+                source_sessions,
+                fallback_reason,
+            )
+        launch_commands = []
+        suppressed_launches = []
+    elif launch_execution_enabled and preflight_spawn_refused:
         source_sessions = assignment_recovery_session_list or stalled_recovery_session_list or fallback_source_sessions(
             session_probe, dispatch_plan, used_recovery_commands
         )
@@ -1388,8 +1416,10 @@ def build_resume_config(
     fallback_launchers: Optional[list[str]] = None,
     agent_preflight_enabled: bool = True,
     agent_preflight_command: Optional[str] = None,
+    backend_mode: str = "auto",
 ) -> dict[str, object]:
     payload: dict[str, object] = {
+        "backend": backend_mode,
         "launcher": launcher,
         "agent_template": agent_template or "",
         "fallback_launchers": fallback_launchers or [],
@@ -1420,6 +1450,9 @@ def build_t0_resume_command(
     if not goal:
         return ""
     parts = ["python", "scripts/taskboard_start.py", "--root", quote_cli_value(root), "--auto"]
+    backend_mode = str(resume_config.get("backend") or "auto")
+    if backend_mode and backend_mode != "auto":
+        parts.extend(["--backend", backend_mode])
     launcher = str(resume_config.get("launcher") or "")
     if launcher and launcher != "windows-terminal":
         parts.extend(["--launcher", launcher])
@@ -1477,6 +1510,7 @@ def build_interruption_payload(
     fallback_launchers: Optional[list[str]] = None,
     agent_preflight_enabled: bool = True,
     agent_preflight_command: Optional[str] = None,
+    backend_mode: str = "auto",
 ) -> dict[str, object]:
     resume_config = build_resume_config(
         launcher,
@@ -1490,6 +1524,7 @@ def build_interruption_payload(
         fallback_launchers,
         agent_preflight_enabled,
         agent_preflight_command,
+        backend_mode,
     )
     return {
         "kind": "taskboard-t0-interruption",
@@ -1538,6 +1573,7 @@ def build_config_error_payload(
     fallback_launchers: Optional[list[str]] = None,
     agent_preflight_enabled: bool = True,
     agent_preflight_command: Optional[str] = None,
+    backend_mode: str = "auto",
 ) -> dict[str, object]:
     return {
         "kind": "taskboard-t0-config-error",
@@ -1560,6 +1596,7 @@ def build_config_error_payload(
             fallback_launchers,
             agent_preflight_enabled,
             agent_preflight_command,
+            backend_mode,
         ),
         "resume_command": "",
         "user_action": "T0 configuration failed; fix T0 launcher configuration before resuming.",
@@ -1788,6 +1825,7 @@ def run_loop(
     checkout_owner_lease_seconds: int = 1800,
     native_spawn_result: Optional[dict[str, object]] = None,
     native_result_receipt: Optional[dict[str, object]] = None,
+    backend_mode: str = "auto",
 ) -> list[dict[str, object]]:
     if interval_seconds < 0:
         raise ValueError("--interval-seconds must be >= 0")
@@ -1802,10 +1840,12 @@ def run_loop(
 
     write_runtime_goal(root, goal)
     effective_goal = read_goal(root, goal)
+    backend_policy = select_backend_policy(effective_goal, backend_mode)
+    selected_backend_mode = str(backend_policy["selected_mode"])
     launch_state = read_launch_state(root) if execute_launches else None
     agent_preflight = validate_agent_preflight(
         agent_template,
-        execute_launches,
+        execute_launches and selected_backend_mode == "terminal",
         launcher,
         agent_preflight_enabled,
         agent_preflight_command,
@@ -1822,7 +1862,10 @@ def run_loop(
         fallback_launchers,
         agent_preflight_enabled,
         agent_preflight_command,
+        backend_mode,
     )
+    resume_config["selected_backend"] = selected_backend_mode
+    resume_config["backend_policy"] = backend_policy
     results: list[dict[str, object]] = []
     count = 0
     assignment_watch = read_assignment_watch(state_file)
@@ -1848,6 +1891,7 @@ def run_loop(
             checkout_owner_lease_seconds,
             native_spawn_result=pending_native_spawn_result,
             native_result_receipt=pending_native_result_receipt,
+            backend_mode=backend_mode,
         )
         pending_native_spawn_result = None
         pending_native_result_receipt = None
@@ -1939,6 +1983,15 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--root", default=".", help="Project root containing TASKBOARD files")
     parser.add_argument("--goal", help="Current user goal for T0")
+    parser.add_argument(
+        "--backend",
+        choices=("auto", "terminal", "subagent", "inline"),
+        default="auto",
+        help=(
+            "T0 worker backend. auto uses native subagents for simple goals and "
+            "managed terminals for complex or explicitly isolated work."
+        ),
+    )
     parser.add_argument("--stale-minutes", type=int, default=30)
     parser.add_argument("--stale-seconds", type=int, default=300)
     parser.add_argument("--assignment-lease-seconds", type=int, default=300)
@@ -2100,6 +2153,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             checkout_owner_lease_seconds=args.checkout_owner_lease_seconds,
             native_spawn_result=native_spawn_result,
             native_result_receipt=native_result_receipt,
+            backend_mode=args.backend,
         )
     except KeyboardInterrupt:
         effective_goal = read_goal(root, args.goal)
@@ -2118,6 +2172,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             args.fallback_launcher,
             not args.no_agent_preflight,
             args.agent_preflight_command,
+            args.backend,
         )
         if state_file is not None:
             write_state_snapshot(state_file, root, effective_goal, [payload], not args.no_stop_on_complete)
@@ -2146,6 +2201,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             args.fallback_launcher,
             not args.no_agent_preflight,
             args.agent_preflight_command,
+            args.backend,
         )
         if state_file is not None:
             write_state_snapshot(state_file, root, effective_goal, [payload], not args.no_stop_on_complete)

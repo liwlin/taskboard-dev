@@ -62,6 +62,9 @@ def build_resume_command(
     if not auto_mode:
         parts.append("--dry-run")
     config = resume_config if isinstance(resume_config, dict) else {}
+    backend = str(config.get("backend") or "auto")
+    if backend and backend != "auto":
+        parts.extend(["--backend", backend])
     launcher = str(config.get("launcher") or "")
     if launcher and launcher != DEFAULT_RESUME_LAUNCHER:
         parts.extend(["--launcher", launcher])

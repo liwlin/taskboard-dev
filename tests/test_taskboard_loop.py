@@ -119,6 +119,53 @@ class TaskboardLoopTest(unittest.TestCase):
         self.assertIn("T0 supervisor-only", payload["boundary"])
         self.assertIn("recover taskboard-T1", " ".join(payload["actions"]))
 
+    def test_auto_backend_routes_simple_goal_to_native_subagent_control(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "docs" / "taskboard").mkdir(parents=True)
+
+            output = self.run_loop(
+                root,
+                "--goal",
+                "Fix the README typo",
+                "--launcher",
+                "windows-terminal",
+                "--iterations",
+                "1",
+            )
+
+        payload = output[0]
+        self.assertEqual(payload["dispatch"]["mode"], "subagent")
+        self.assertEqual(payload["dispatch"]["requested_mode"], "auto")
+        self.assertEqual(payload["dispatch"]["backend_policy"]["classification"], "simple")
+        self.assertEqual(payload["planned_launch_commands"], [])
+        self.assertEqual(payload["requested_launch_commands"], [])
+        self.assertEqual(payload["launch_commands"], [])
+        self.assertEqual(payload["subagent_fallback"]["reason"], "auto-simple-goal")
+        self.assertEqual(len(payload["subagent_fallback"]["subagent_prompts"]), 3)
+
+    def test_auto_backend_routes_complex_goal_to_managed_terminals(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "docs" / "taskboard").mkdir(parents=True)
+
+            output = self.run_loop(
+                root,
+                "--goal",
+                "复杂 milestone：请自动创建三个终端隔离执行完整端到端重构",
+                "--launcher",
+                "windows-terminal",
+                "--iterations",
+                "1",
+            )
+
+        payload = output[0]
+        self.assertEqual(payload["dispatch"]["mode"], "terminal")
+        self.assertEqual(payload["dispatch"]["requested_mode"], "auto")
+        self.assertEqual(payload["dispatch"]["backend_policy"]["classification"], "complex")
+        self.assertEqual(len(payload["planned_launch_commands"]), 3)
+        self.assertEqual(payload["subagent_fallback"], {})
+
     def test_loop_stops_after_needs_goal_iteration_without_sleeping(self):
         payload = {
             "state": "needs-goal",

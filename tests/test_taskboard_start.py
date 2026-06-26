@@ -75,10 +75,52 @@ class TaskboardStartTest(unittest.TestCase):
         self.assertEqual(events[0]["kind"], "taskboard-t0-supervisor-event")
         self.assertEqual(events[0]["goal"], "Ship demo")
 
+    def test_starter_default_backend_uses_subagents_for_simple_goal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "docs" / "taskboard").mkdir(parents=True)
+
+            output = self.run_start(
+                root,
+                "--goal",
+                "Fix the README typo",
+                "--dry-run",
+                "--iterations",
+                "1",
+            )
+
+        payload = output[0]
+        self.assertEqual(payload["dispatch"]["mode"], "subagent")
+        self.assertEqual(payload["dispatch"]["requested_mode"], "auto")
+        self.assertEqual(payload["dispatch"]["backend_policy"]["classification"], "simple")
+        self.assertEqual(payload["launch_commands"], [])
+        self.assertEqual(payload["subagent_fallback"]["reason"], "auto-simple-goal")
+
+    def test_starter_default_backend_uses_terminals_for_complex_goal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "docs" / "taskboard").mkdir(parents=True)
+
+            output = self.run_start(
+                root,
+                "--goal",
+                "复杂 milestone：请自动创建三个终端隔离执行完整端到端重构",
+                "--dry-run",
+                "--iterations",
+                "1",
+            )
+
+        payload = output[0]
+        self.assertEqual(payload["dispatch"]["mode"], "terminal")
+        self.assertEqual(payload["dispatch"]["requested_mode"], "auto")
+        self.assertEqual(payload["dispatch"]["backend_policy"]["classification"], "complex")
+        self.assertEqual(len(payload["launch_commands"]), 3)
+        self.assertEqual(payload["subagent_fallback"], {})
+
     def test_starter_goal_defaults_to_auto_mode_until_completion(self):
         captured = {}
 
-        def fake_run_loop(*args):
+        def fake_run_loop(*args, **kwargs):
             captured["execute_launches"] = args[6]
             captured["iterations"] = args[7]
             captured["metadata"] = args[16]
@@ -374,7 +416,7 @@ class TaskboardStartTest(unittest.TestCase):
     def test_starter_auto_mode_runs_until_completion_by_default(self):
         captured = {}
 
-        def fake_run_loop(*args):
+        def fake_run_loop(*args, **kwargs):
             captured["execute_launches"] = args[6]
             captured["iterations"] = args[7]
             return [{"state": "active"}]
@@ -405,7 +447,7 @@ class TaskboardStartTest(unittest.TestCase):
     def test_starter_auto_mode_respects_equals_style_iterations(self):
         captured = {}
 
-        def fake_run_loop(*args):
+        def fake_run_loop(*args, **kwargs):
             captured["iterations"] = args[7]
             return [{"state": "active"}]
 
@@ -435,7 +477,7 @@ class TaskboardStartTest(unittest.TestCase):
     def test_starter_can_disable_stop_gate_stop_for_monitoring(self):
         captured = {}
 
-        def fake_run_loop(*args):
+        def fake_run_loop(*args, **kwargs):
             captured["stop_on_stop_gate"] = args[15]
             return [{"state": "stop-gate"}]
 
@@ -464,7 +506,7 @@ class TaskboardStartTest(unittest.TestCase):
     def test_starter_forwards_fallback_launchers_to_t0_loop(self):
         captured = {}
 
-        def fake_run_loop(*args):
+        def fake_run_loop(*args, **kwargs):
             captured["fallback_launchers"] = args[17]
             return [{"state": "active"}]
 

@@ -44,7 +44,7 @@ Paste one goal before invoking the role, or pass it through the CLI's goal/targe
 
 Stop gates: product decision / destructive shared-state operation / credential-payment-privacy risk / repeated verify failure / scope expansion.
 
-T0 is the preferred user-facing entry point. Users give goals to T0; T0 manages T1/T2/T3. In the default auto-terminal mode, the user manually starts only T0, and T0 creates or resumes the managed taskboard-T1/taskboard-T2/taskboard-T3 role terminals. The T1/T2/T3 templates remain for compatibility or for advanced users who want to run role sessions manually.
+T0 is the preferred user-facing entry point. Users give goals to T0; T0 manages T1/T2/T3. In the default `--backend auto` mode, the user manually starts only T0. Simple bounded goals run T1/T2/T3 as isolated native subagents in the same T0 terminal; complex milestones, long-running goals, or explicit terminal/isolation requests create or resume the managed taskboard-T1/taskboard-T2/taskboard-T3 role terminals. The T1/T2/T3 templates remain for compatibility or for advanced users who want to run role sessions manually.
 
 ## Current T0 Control-Plane Entries
 
@@ -68,6 +68,8 @@ python scripts/taskboard.py --root . subagent retry --role T1 --note "<retry rea
 python scripts/taskboard_loop.py --root . --native-spawn-receipt-json '{"role":"T1","agent_id":"<agent id>","spawn_tool":"<native spawn tool>","agent_nickname":"<agent nickname>"}'
 python scripts/taskboard_loop.py --root . --native-result-receipt-json '{"role":"T1","summary":"<result>","result_tool":"<native wait tool>","result_status":"completed","native_status":"completed"}'
 python scripts/taskboard_start.py --goal "<user goal>"
+python scripts/taskboard_start.py --goal "<user goal>" --backend terminal
+python scripts/taskboard_start.py --goal "<user goal>" --backend subagent
 python scripts/taskboard_start.py --goal "<user goal>" --dry-run --iterations 1 --launcher none
 python scripts/taskboard_progress.py --root .
 python scripts/taskboard_watchdog.py --root . --execute

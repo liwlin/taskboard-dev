@@ -204,16 +204,24 @@ class T0ContractTest(unittest.TestCase):
         self.assertNotIn("taskboard_start.py --auto is the one-command T0 entry", template)
         self.assertNotIn("add `--execute-launches --forever`", role_t0)
 
-    def test_auto_terminal_isolation_contract_is_documented(self):
+    def test_auto_backend_isolation_contract_is_documented(self):
         role_t0 = (ROOT / "references" / "role-t0.md").read_text(encoding="utf-8")
         manual = (ROOT / "USER-MANUAL.md").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        template = (ROOT / "references" / "taskboard-template.md").read_text(encoding="utf-8")
 
-        self.assertIn("auto-terminal mode", role_t0)
-        self.assertIn("separate terminal session and isolated agent context", role_t0)
+        self.assertIn("auto backend mode", role_t0)
+        self.assertIn("Simple, bounded goals", role_t0)
+        self.assertIn("isolated native subagents in the same T0 terminal", role_t0)
+        self.assertIn("Complex goals", role_t0)
+        self.assertIn("managed role terminals", role_t0)
         self.assertIn("must not reuse one role's conversation context", role_t0)
-        self.assertIn("auto-terminal 模式", manual)
-        self.assertIn("角色之间不共享聊天上下文", manual)
+        self.assertIn("--backend terminal", manual)
+        self.assertIn("--backend subagent", manual)
+        self.assertIn("Default `--backend auto`", readme)
+        self.assertIn("Default T0 worker backend is `auto`", skill)
+        self.assertIn("default `--backend auto` mode", template)
         self.assertIn("python scripts/taskboard_t0.py --goal", readme)
 
     def test_multi_agent_synchronization_contract_is_documented(self):
@@ -510,7 +518,7 @@ class T0ContractTest(unittest.TestCase):
         self.assertIn("### 是否适合用户程序开发", manual)
         self.assertIn("推荐采用分层策略", manual)
         self.assertIn("单 agent 直接执行", manual)
-        self.assertIn("完整 T0 auto-terminal", manual)
+        self.assertIn("--backend terminal", manual)
         self.assertIn("不适合默认启用完整 T0/T1/T2/T3", manual)
 
 

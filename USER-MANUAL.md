@@ -54,7 +54,7 @@ T0 管理的 TASKBOARD 驱动开发工作流 — 用户只对 T0 下达目标，
 执行：/taskboard-dev T0
 ```
 
-T0 默认采用 **auto-terminal 模式**：T0 保持为用户入口和控制面，收到目标后自动创建/恢复 3 个受控角色终端：
+T0 默认采用 **auto backend 模式**：T0 保持为用户入口和控制面。简单、边界清晰的目标会在同一个 T0 终端里派发 3 个隔离的原生子代理；复杂 milestone、长期任务或用户明确要求终端隔离时，T0 会自动创建/恢复 3 个受控角色终端：
 
 | 终端标题 | 角色 | 运行命令 | 职责 |
 |----------|------|----------|------|
@@ -68,7 +68,13 @@ T0 默认采用 **auto-terminal 模式**：T0 保持为用户入口和控制面�
 
 ```bash
 python scripts/taskboard_start.py --goal "<user goal>"
+python scripts/taskboard_start.py --goal "<user goal>" --backend terminal
+python scripts/taskboard_start.py --goal "<user goal>" --backend subagent
 ```
+
+Default `--backend auto` sends simple bounded goals to isolated native subagents
+in the same T0 terminal, and sends complex milestones or explicit
+terminal/isolation requests to three managed worker terminals.
 
 默认使用 Windows Terminal 创建/恢复 `taskboard-T1/T2/T3`，并把每个 worker 的角色目标写入 `.taskboard/targets/taskboard-T*.md`；默认 Claude 启动还会生成 `.taskboard/targets/taskboard-T*.launch.ps1`，Windows Terminal 只执行短 `powershell -File` 命令。脚本会先 bootstrap-refresh `.taskboard/alive/T{N}` 并写 launched session heartbeat，再设置 `TASKBOARD_TARGET_FILE` 指向对应 UTF-8 target 文件，最后用 `/loop 2m /taskboard-dev T{N}` 启动 Claude。这样 worker 默认持续循环，不会只跑一回合后停在交互提示符，也避免通过 PowerShell、Windows Terminal 或 `claude.exe` argv 内联传递超长 prompt。只传 `--goal` 就会进入一键自动模式：执行 T0 管理面的启动/恢复命令，并持续运行到目标完成或触发停止门。可以追加 `--fallback-launcher powershell` 或重复追加多个 fallback launcher；当主 launcher 失败时，T0 会自动按顺序重试备用 launcher，而不是立刻要求用户接管 T1/T2/T3。如果没有传入目标且没有保存的目标，T0 会在第一轮 `needs-goal` 后停下并要求用户给 T0 一个目标，不会无意义空转。只做调度检查时显式加 `--dry-run --iterations 1 --launcher none`。Codex 或其他客户端仍可通过 `--agent-template 'codex --prompt "{target}"'` 或支持的 `{target_file}` 模板覆盖默认值。
 
@@ -532,7 +538,7 @@ mv TASK-001.v1.T1-方案需修改.md  TASK-001.v2.T2-待审核方案.md
 
 ### T0 终端管理模型
 
-T0 是唯一用户入口，但不是唯一运行进程。默认 auto-terminal 模式下，T0 自行管理 3 个角色终端：
+T0 是唯一用户入口，但不是唯一运行进程。默认 auto backend 模式下，简单目标由 T0 在同一终端派发隔离原生子代理；复杂目标由 T0 自行管理 3 个角色终端：
 
 T0 是管理员，不是开发执行者。T0 不直接执行开发任务，不写业务代码，不替 T1 做设计，不替 T2 做审核，也不替 T3 实现或提交。T0 的职责是把用户目标变成角色目标，启动/恢复/监督 T1、T2、T3，并只把真正的停止门汇总给用户。
 
@@ -614,7 +620,7 @@ T0 的调度逻辑是：
 |----------|----------|------|
 | 1 个文件、低风险、小改动 | 单 agent 直接执行 | 启动多角色成本高于收益 |
 | 2-5 个文件、有测试、有轻量审核需求 | T0 + T3 + T2 简化闭环 | 保留审核，但不强行拆很多任务 |
-| 5-20 个任务的 feature batch | 完整 T0 auto-terminal | 需要 T1 拆解、T3 执行、T2 审核、T0 恢复和调度 |
+| 5-20 个任务的 feature batch | 完整 T0 auto backend | 需要 T1 拆解、T3 执行、T2 审核、T0 恢复和调度；通常会进入三终端隔离模式 |
 | 大型产品/多团队/强依赖 CI | T0 + 外部 issue/CI/PR 系统 | TASKBOARD 负责 agent 协作，GitHub/CI 负责组织级状态 |
 
 可以继续优化的方向：
@@ -889,7 +895,7 @@ Glob docs/taskboard/TASK-*.T3-*.md
 
 | 模式 | 条件 | 行为 |
 |------|------|------|
-| T0 auto-terminal loop（推荐） | 客户端支持长任务目标和终端/会话创建 | 用户只启动 T0，T0 自动创建/恢复 `taskboard-T1/T2/T3` 并监督它们直到目标完成或触发停止门 |
+| T0 auto backend loop（推荐） | 客户端支持原生子代理或终端/会话创建 | 用户只启动 T0；简单目标由 T0 派发隔离原生子代理，复杂目标由 T0 自动创建/恢复 `taskboard-T1/T2/T3` 并监督它们直到目标完成或触发停止门 |
 | T0 目标/target loop | 客户端支持长任务目标但不支持终端创建 | T0 重复选择并唤起隔离子 agent 或同终端兼容角色，直到目标完成或触发停止门 |
 | 角色目标/target loop | 高级用户手动管理角色 | T1/T2/T3 各自重复执行 `/taskboard-next` |
 | 命令 loop | 客户端支持循环执行命令 | 重复执行 `/taskboard-dev T0` 或 `/taskboard-next` |

@@ -24,6 +24,64 @@ ROLE_LABELS = {
 DEFAULT_AGENT_TEMPLATE = 'claude --taskboard-target-file "{target_file}"'
 SCRIPT_DIR = Path(__file__).resolve().parent
 TASK_ID_RE = re.compile(r"TASK-(\d+)")
+BACKEND_MODES = ("auto", "terminal", "subagent", "inline")
+
+TERMINAL_BACKEND_INDICATORS = (
+    "terminal",
+    "terminals",
+    "windows terminal",
+    "tmux",
+    "managed terminal",
+    "worker terminal",
+    "终端",
+    "三个终端",
+    "3个终端",
+    "隔离终端",
+    "托管终端",
+    "worker终端",
+)
+
+COMPLEX_BACKEND_INDICATORS = (
+    "complex",
+    "long-running",
+    "overnight",
+    "unattended",
+    "milestone",
+    "e2e",
+    "end-to-end",
+    "architecture",
+    "refactor",
+    "release",
+    "deployment",
+    "database",
+    "hardware",
+    "ship",
+    "demo",
+    "feature",
+    "module",
+    "requirement",
+    "复杂",
+    "大型",
+    "长期",
+    "长时间",
+    "隔夜",
+    "无人值守",
+    "持续运行",
+    "里程碑",
+    "端到端",
+    "全流程",
+    "架构",
+    "重构",
+    "发布",
+    "部署",
+    "数据库",
+    "硬件",
+    "交付",
+    "功能",
+    "模块",
+    "需求",
+    "新目标",
+)
 
 ROLE_TARGETS = {
     "T1": "T1: 基于用户目标创建或修订 PROJECT/MAP/REQUIREMENTS/STATE 和 TASK 文件，保持任务队列可执行。",
@@ -789,6 +847,62 @@ def build_backend(mode: str) -> dict[str, str]:
     }
 
 
+def matching_indicators(text: str, indicators: tuple[str, ...]) -> list[str]:
+    lowered = text.lower()
+    return [item for item in indicators if item.lower() in lowered]
+
+
+def select_backend_policy(goal: Optional[str], requested_mode: str) -> dict[str, object]:
+    if requested_mode not in BACKEND_MODES:
+        raise ValueError(f"unknown backend mode: {requested_mode}")
+
+    if requested_mode != "auto":
+        return {
+            "requested_mode": requested_mode,
+            "selected_mode": requested_mode,
+            "classification": "explicit",
+            "reason": "explicit-mode",
+            "terminal_indicators": [],
+            "complex_indicators": [],
+            "boundary": "Explicit operator mode overrides automatic T0 backend selection.",
+        }
+
+    goal_text = goal or ""
+    terminal_indicators = matching_indicators(goal_text, TERMINAL_BACKEND_INDICATORS)
+    complex_indicators = matching_indicators(goal_text, COMPLEX_BACKEND_INDICATORS)
+    structural_complexity = (
+        len(goal_text) >= 160
+        or "\n" in goal_text
+        or goal_text.count(";") >= 2
+        or goal_text.count("；") >= 2
+    )
+    if terminal_indicators or complex_indicators or structural_complexity:
+        reason = "terminal-requested" if terminal_indicators else "complex-goal"
+        if structural_complexity and not terminal_indicators and not complex_indicators:
+            reason = "structural-complexity"
+        return {
+            "requested_mode": "auto",
+            "selected_mode": "terminal",
+            "classification": "complex",
+            "reason": reason,
+            "terminal_indicators": terminal_indicators,
+            "complex_indicators": complex_indicators,
+            "structural_complexity": structural_complexity,
+            "boundary": "Complex or explicitly isolated work uses separate managed T1/T2/T3 terminals.",
+        }
+
+    return {
+        "requested_mode": "auto",
+        "selected_mode": "subagent",
+        "classification": "simple",
+        "reason": "simple-goal",
+        "terminal_indicators": [],
+        "complex_indicators": [],
+        "structural_complexity": False,
+        "boundary": "Simple bounded work uses isolated native subagents in the same T0 terminal, never shared inline role switching.",
+    }
+
+
 def build_subagent_prompts(
     sessions: list[dict[str, str]],
     recovery_order: list[str],
@@ -832,13 +946,17 @@ def dispatch(
     target_dir: Optional[Path] = None,
 ) -> dict[str, object]:
     goal = read_goal(root, goal_arg)
+    backend_policy = select_backend_policy(goal, mode)
+    selected_mode = str(backend_policy["selected_mode"])
 
     if not goal:
         reason = "missing-user-goal"
         return {
             "state": "needs-goal",
-            "mode": mode,
-            "backend": build_backend(mode),
+            "mode": selected_mode,
+            "requested_mode": mode,
+            "backend": build_backend(selected_mode),
+            "backend_policy": backend_policy,
             "next_role": "T0",
             "role_label": ROLE_LABELS["T0"],
             "status": "needs-goal",
@@ -895,22 +1013,29 @@ def dispatch(
         target = next(session["target"] for session in sessions if session["role"] == role)
     session_manifest = build_session_manifest(state, role, status, task_name, reason, sessions)
     recovery_order = list(session_manifest.get("recovery_order", []))
-    if mode == "subagent" and state == "dispatch":
+    if selected_mode == "subagent" and state == "dispatch":
         command = "dispatch isolated subagents: /taskboard-dev T1, /taskboard-dev T2, /taskboard-dev T3"
         launch_commands = []
         subagent_prompts = build_subagent_prompts(sessions, recovery_order)
-    elif state == "dispatch":
+    elif selected_mode == "terminal" and state == "dispatch":
         command = f"start managed terminals: /taskboard-dev T1, /taskboard-dev T2, /taskboard-dev T3"
         launch_commands = build_launch_commands(root, sessions, launcher, agent_template)
         subagent_prompts = []
+    elif selected_mode == "inline" and state == "dispatch":
+        command = "inline compatibility fallback: execute one role at a time after an explicit boundary reset"
+        launch_commands = []
+        subagent_prompts = []
     else:
+        command = "/taskboard-dev T0"
         launch_commands = []
         subagent_prompts = []
 
     return {
         "state": state,
-        "mode": mode,
-        "backend": build_backend(mode),
+        "mode": selected_mode,
+        "requested_mode": mode,
+        "backend": build_backend(selected_mode),
+        "backend_policy": backend_policy,
         "launcher": launcher,
         "next_role": role,
         "role_label": ROLE_LABELS[role],
@@ -983,9 +1108,12 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--goal", help="User goal for the T0 run")
     parser.add_argument(
         "--mode",
-        choices=("terminal", "subagent", "inline"),
-        default="terminal",
-        help="Dispatch execution mode to describe in the output",
+        choices=BACKEND_MODES,
+        default="auto",
+        help=(
+            "T0 backend mode. auto routes simple goals to native subagents and "
+            "complex or explicitly isolated goals to managed terminals."
+        ),
     )
     parser.add_argument(
         "--launcher",
@@ -1019,7 +1147,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     managed_sessions = payload.get("managed_sessions", [])
     payload["target_files"] = (
         write_role_target_files(managed_sessions)
-        if args.mode == "terminal"
+        if payload.get("mode") == "terminal"
         and launcher_needs_target_files(args.launcher, args.agent_template)
         and isinstance(managed_sessions, list)
         else []

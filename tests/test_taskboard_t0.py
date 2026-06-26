@@ -38,6 +38,66 @@ class TaskboardT0Test(unittest.TestCase):
     def write_task(self, taskboard: Path, name: str) -> None:
         (taskboard / name).write_text("# task\n\n**Wave**: 1\n", encoding="utf-8")
 
+    def test_auto_mode_uses_native_subagents_for_simple_goals_by_default(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "docs" / "taskboard").mkdir(parents=True)
+
+            output = self.run_t0(
+                root,
+                "--goal",
+                "Fix the README typo",
+                "--launcher",
+                "windows-terminal",
+            )
+
+        self.assertEqual(output["mode"], "subagent")
+        self.assertEqual(output["requested_mode"], "auto")
+        self.assertEqual(output["backend"]["kind"], "taskboard-subagent-backend")
+        self.assertEqual(output["backend_policy"]["classification"], "simple")
+        self.assertEqual(output["launch_commands"], [])
+        self.assertEqual(len(output["subagent_prompts"]), 3)
+
+    def test_auto_mode_uses_managed_terminals_for_complex_or_requested_isolation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "docs" / "taskboard").mkdir(parents=True)
+
+            output = self.run_t0(
+                root,
+                "--goal",
+                "复杂 milestone：请自动创建三个终端隔离执行完整端到端重构",
+                "--launcher",
+                "windows-terminal",
+            )
+
+        self.assertEqual(output["mode"], "terminal")
+        self.assertEqual(output["requested_mode"], "auto")
+        self.assertEqual(output["backend"]["kind"], "taskboard-terminal-backend")
+        self.assertEqual(output["backend_policy"]["classification"], "complex")
+        self.assertEqual(len(output["launch_commands"]), 3)
+        self.assertEqual(output["subagent_prompts"], [])
+
+    def test_explicit_terminal_mode_overrides_simple_goal_classification(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "docs" / "taskboard").mkdir(parents=True)
+
+            output = self.run_t0(
+                root,
+                "--goal",
+                "Fix typo",
+                "--mode",
+                "terminal",
+                "--launcher",
+                "windows-terminal",
+            )
+
+        self.assertEqual(output["mode"], "terminal")
+        self.assertEqual(output["requested_mode"], "terminal")
+        self.assertEqual(output["backend_policy"]["reason"], "explicit-mode")
+        self.assertEqual(len(output["launch_commands"]), 3)
+
     def test_dispatches_highest_priority_active_task_with_role_target(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

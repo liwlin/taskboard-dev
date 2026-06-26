@@ -64,6 +64,7 @@ def build_interruption_payload(
     fallback_launchers: Optional[list[str]] = None,
     agent_preflight_enabled: bool = True,
     agent_preflight_command: Optional[str] = None,
+    backend_mode: str = "auto",
 ) -> dict[str, object]:
     resume_config = build_resume_config(
         launcher,
@@ -77,6 +78,7 @@ def build_interruption_payload(
         fallback_launchers,
         agent_preflight_enabled,
         agent_preflight_command,
+        backend_mode,
     )
     metadata = starter_metadata(auto_mode)
     return {
@@ -128,6 +130,7 @@ def build_config_error_payload(
     fallback_launchers: Optional[list[str]] = None,
     agent_preflight_enabled: bool = True,
     agent_preflight_command: Optional[str] = None,
+    backend_mode: str = "auto",
 ) -> dict[str, object]:
     resume_config = build_resume_config(
         launcher,
@@ -141,6 +144,7 @@ def build_config_error_payload(
         fallback_launchers,
         agent_preflight_enabled,
         agent_preflight_command,
+        backend_mode,
     )
     metadata = starter_metadata(auto_mode)
     launch_probe = build_launch_probe(
@@ -219,6 +223,15 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--root", default=".", help="Project root containing TASKBOARD files")
     parser.add_argument("--goal", help="User goal for T0")
+    parser.add_argument(
+        "--backend",
+        choices=("auto", "terminal", "subagent", "inline"),
+        default="auto",
+        help=(
+            "T0 worker backend. auto uses native subagents for simple goals and "
+            "managed terminals for complex or explicitly isolated work."
+        ),
+    )
     parser.add_argument(
         "--launcher",
         choices=("windows-terminal", "powershell", "tmux", "none"),
@@ -357,6 +370,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             args.agent_preflight_command,
             args.checkout_owner_id,
             args.checkout_owner_lease_seconds,
+            backend_mode=args.backend,
         )
         results = annotate_starter_mode(results, auto_mode)
         if state_file is not None and results:
@@ -380,6 +394,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             args.fallback_launcher,
             not args.no_agent_preflight,
             args.agent_preflight_command,
+            args.backend,
         )
         persist_interruption_payload(
             state_file,
@@ -413,6 +428,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             args.fallback_launcher,
             not args.no_agent_preflight,
             args.agent_preflight_command,
+            args.backend,
         )
         persist_interruption_payload(
             state_file,

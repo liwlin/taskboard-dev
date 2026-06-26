@@ -13,6 +13,8 @@ description: >
 
 T0-managed collaborative development. The user gives T0 one goal, and T0 manages the T1 architect/scheduler, T2 reviewer/verifier, and T3 executor loops until the goal is complete or a stop gate is hit. Status is still encoded in filenames. Polling still uses Glob with zero file content reads. The read-only context layer remains the cross-session memory. v4.5.37 keeps the v4 task file protocol, the compact `taskboard.py` CLI facade, completion/subagent/boundary smoke checks, checkout-owner launch guarding that ignores `launcher none`, live milestone acceptance, native-subagent dispatch/result plans, CLI-imported T0 loop subagent control receipts, progress-level cold-resume readiness evidence, a real-project cold-resume acceptance gate, and the v4.5 field-run launcher hardening. This field-fix version also forbids interactive choice prompts inside worker terminals: role-local reversible technical choices, including T1 feasibility-study or LLM-selection paths, are decided by the owning worker and recorded as rationale; only product/destructive/credential/payment/privacy/repeated-failure/scope decisions become T0 user stop gates.
 
+Default T0 worker backend is `auto`: simple bounded goals run T1/T2/T3 as isolated native subagents from the same T0 terminal, while complex milestones, long-running goals, or explicit terminal/isolation requests create or recover three managed worker terminals. Same-terminal subagent mode still preserves role isolation; it is not shared inline role switching.
+
 ## Five Principles (non-negotiable)
 
 1. **Dispatch surface reads filenames only.** Queue discovery via glob, status change via rename, priority via status/depends/mtime/wave. Never poll file content.
@@ -70,12 +72,16 @@ T0 one-command entry (default):
 
 ```bash
 python scripts/taskboard_start.py --goal "<user goal>"
+python scripts/taskboard_start.py --goal "<user goal>" --backend terminal
+python scripts/taskboard_start.py --goal "<user goal>" --backend subagent
 ```
 
 This is the default user-facing automatic supervisor entry. It starts or resumes
-T0, lets T0 launch/recover T1/T2/T3 role sessions, and keeps running until the
-goal is complete, a stop gate is hit, the goal is missing, configuration fails,
-or the run is interrupted. For a finite no-launch check, use:
+T0, lets T0 select the T1/T2/T3 backend, and keeps running until the goal is
+complete, a stop gate is hit, the goal is missing, configuration fails, or the
+run is interrupted. Use `--backend terminal` to force three managed terminals
+and `--backend subagent` to force same-terminal isolated native subagents. For a
+finite no-launch check, use:
 
 ```bash
 python scripts/taskboard_start.py --goal "<user goal>" --dry-run --iterations 1 --launcher none
