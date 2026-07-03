@@ -616,6 +616,8 @@ feedback or live agent testing):
 - "我对这个流程已足够熟悉" / "I already know this workflow well enough"
 - "idle means no tool calls, so I should not touch alive" / "empty queue means I can stop refreshing liveness"
 - "ClaudeCode and Codex are editing different files, so sharing one checkout is fine" / "we can both commit later"
+- "看板空了这么久，loop 没意义了" / "the board has been empty so long, keeping the loop makes no sense"
+- "这个 worker 卡住了，先 kill 掉重启最干净" / "this worker looks stuck, killing and restarting is cleanest"
 
 | Excuse | Reality |
 |--------|---------|
@@ -625,6 +627,8 @@ feedback or live agent testing):
 | "我已熟悉流程，不用再读边界" | Familiarity is exactly how the captured violations happened. Read your role file. |
 | "idle 不需要工具调用" | Idle workers still refresh liveness with `taskboard.py cycle`/`alive`; only task-specific work pauses. |
 | "两个 agent 改不同文件就不会冲突" | The shared Git index is still one mutable resource. Use separate worktrees or serialize all writes/stage/commit steps. |
+| "看板空了这么久，loop 没意义了" | Empty queue is idle, not completion (field-recurred failure). Loop exit gates are machine-decided: goal-complete sentinel or a user pause marker. Cancelling /loop only burns a rescue cycle. |
+| "卡住的 worker 直接 kill 最干净" | A live field run lost 4 minutes of analysis this way. Recovery goes only through `taskboard.py recover T{N}`: fresh signals refuse relaunch, a missing process is `exited`, and nothing kills. |
 
 All of these mean: stop, rename the task to the owning role, and continue inside your own lane.
 

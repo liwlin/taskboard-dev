@@ -1,7 +1,8 @@
 # taskboard-dev Backlog — input for resuming development
 
-Status: **development paused (2026-06-10). This backlog is the formal input for
-the next development round. Do not start work until the user resumes.**
+Status: **superseded (2026-07-03). The v4.4/v4.5 rounds described below were
+completed through v4.5.37; the current field-fix input is
+`field-test-findings-2026-06.md`. Kept for history only.**
 
 Sources: Claude Code skill-quality review, Codex responses, and live
 subagent pressure-test evidence from the description fix (see "Verified
