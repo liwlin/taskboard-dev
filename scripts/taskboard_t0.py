@@ -11,7 +11,7 @@ import time
 from typing import Optional
 
 from taskboard_completion import report_completion
-from taskboard_next import format_selection, select_task
+from taskboard_next import discover_tasks, format_selection, has_goal_complete_sentinel, select_task
 
 
 ROLE_LABELS = {
@@ -306,8 +306,17 @@ def existing_goal_intake_task(root: Path, goal: str) -> Optional[Path]:
     return None
 
 
+def board_requires_goal_intake(root: Path) -> bool:
+    """A saved goal with no queue-visible work and no completion sentinel needs a T1 intake."""
+    if has_goal_complete_sentinel(root):
+        return False
+    return not discover_tasks(root)
+
+
 def create_goal_intake_task(root: Path, previous_goal: str, new_goal: str) -> Optional[Path]:
-    if not previous_goal or previous_goal == new_goal:
+    if not previous_goal:
+        return None
+    if previous_goal == new_goal and not board_requires_goal_intake(root):
         return None
     existing = existing_goal_intake_task(root, new_goal)
     if existing is not None:
@@ -368,8 +377,9 @@ def write_runtime_goal(root: Path, goal: Optional[str]) -> str:
     if not normalized:
         return ""
     previous_goal = read_runtime_goal(root)
-    if previous_goal and previous_goal != normalized:
-        reset_goal_complete_sentinel(root, previous_goal, normalized)
+    if previous_goal:
+        if previous_goal != normalized:
+            reset_goal_complete_sentinel(root, previous_goal, normalized)
         create_goal_intake_task(root, previous_goal, normalized)
     path = runtime_goal_file(root)
     payload = {

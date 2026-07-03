@@ -300,6 +300,65 @@ class TaskboardT0Test(unittest.TestCase):
         self.assertIn("T1 owns requirement decomposition", intake_text)
         self.assertNotIn("REQ-001", intake_text)
 
+    def test_same_goal_resubmission_on_empty_unfinished_board_creates_intake_task(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "docs" / "taskboard").mkdir(parents=True)
+            goal_file = root / ".taskboard" / "t0" / "goal.json"
+            goal_file.parent.mkdir(parents=True)
+            goal_file.write_text(
+                json.dumps({"kind": "taskboard-t0-goal", "version": 1, "goal": "unfinished milestone"}),
+                encoding="utf-8",
+            )
+
+            self.run_t0(root, "--goal", "unfinished milestone")
+            intake_tasks = sorted((root / "docs" / "taskboard").glob("TASK-*.v1.T1-方案需修改.md"))
+            intake_text = intake_tasks[0].read_text(encoding="utf-8") if intake_tasks else ""
+
+        self.assertEqual(len(intake_tasks), 1)
+        self.assertIn("kind: taskboard-t0-goal-intake-task", intake_text)
+        self.assertIn("unfinished milestone", intake_text)
+
+    def test_same_goal_resubmission_with_active_tasks_does_not_create_intake_task(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            taskboard = root / "docs" / "taskboard"
+            taskboard.mkdir(parents=True)
+            self.write_task(taskboard, "TASK-007.v1.T3-待执行.md")
+            goal_file = root / ".taskboard" / "t0" / "goal.json"
+            goal_file.parent.mkdir(parents=True)
+            goal_file.write_text(
+                json.dumps({"kind": "taskboard-t0-goal", "version": 1, "goal": "running milestone"}),
+                encoding="utf-8",
+            )
+
+            self.run_t0(root, "--goal", "running milestone")
+            intake_tasks = sorted(taskboard.glob("TASK-*.v1.T1-方案需修改.md"))
+
+        self.assertEqual(len(intake_tasks), 0)
+
+    def test_same_goal_resubmission_on_completed_board_does_not_create_intake_task(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "docs" / "taskboard" / "archive").mkdir(parents=True)
+            (root / "docs" / "taskboard" / "archive" / "TASK-001.v1.完成.md").write_text(
+                "# done\n", encoding="utf-8"
+            )
+            (root / "docs" / "STATE.md").write_text(
+                "# STATE\n\n**Goal Complete**: yes\n", encoding="utf-8"
+            )
+            goal_file = root / ".taskboard" / "t0" / "goal.json"
+            goal_file.parent.mkdir(parents=True)
+            goal_file.write_text(
+                json.dumps({"kind": "taskboard-t0-goal", "version": 1, "goal": "done milestone"}),
+                encoding="utf-8",
+            )
+
+            self.run_t0(root, "--goal", "done milestone")
+            intake_tasks = sorted((root / "docs" / "taskboard").glob("TASK-*.v1.T1-方案需修改.md"))
+
+        self.assertEqual(len(intake_tasks), 0)
+
     def test_windows_terminal_launcher_commands_use_agent_template(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

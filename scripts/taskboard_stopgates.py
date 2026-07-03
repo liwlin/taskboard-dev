@@ -48,6 +48,7 @@ WORKER_LOCAL_DECISION_MARKERS = (
 )
 
 RESOLVED_DECISION_MARKER = "kind: taskboard-t0-user-decision"
+GOAL_INTAKE_MARKER = "kind: taskboard-t0-goal-intake-task"
 
 
 def field_value(lines: list[str], field: str) -> str:
@@ -82,10 +83,11 @@ def list_after_field(lines: list[str], field: str) -> list[str]:
 def task_has_stop_gate(task: Task, text: str) -> bool:
     lowered = text.lower()
     status = task.status.lower()
-    if RESOLVED_DECISION_MARKER in lowered and not any(
-        marker.lower() in status for marker in ("T1-待决策", "T1-decision")
-    ):
-        return False
+    if not any(marker.lower() in status for marker in ("T1-待决策", "T1-decision")):
+        if RESOLVED_DECISION_MARKER in lowered:
+            return False
+        if GOAL_INTAKE_MARKER in lowered:
+            return False
     return any(marker.lower() in status or marker.lower() in lowered for marker in STOP_GATE_MARKERS)
 
 
