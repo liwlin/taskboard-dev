@@ -21,7 +21,7 @@ class T0ContractTest(unittest.TestCase):
         result = subprocess.run(
             [sys.executable, str(script)],
             cwd=ROOT,
-            text=True,
+            encoding="utf-8",
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             check=False,

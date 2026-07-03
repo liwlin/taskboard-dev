@@ -143,13 +143,17 @@ def quote_cli_value(value: object) -> str:
     return f'"{escaped}"'
 
 
+def taskboard_cli_command() -> str:
+    return f'python {quote_cli_value(Path(__file__).resolve().parent / "taskboard.py")}'
+
+
 def subagent_command_base(root: Path) -> str:
-    return f"python scripts/taskboard.py --root {quote_cli_value(root)} subagent"
+    return f"{taskboard_cli_command()} --root {quote_cli_value(root)} subagent"
 
 
 def subagent_acceptance_command(root: Path) -> str:
     return (
-        f"python scripts/taskboard.py --root {quote_cli_value(root)} verify subagent "
+        f"{taskboard_cli_command()} --root {quote_cli_value(root)} verify subagent "
         "--require-real-agent-ids --require-spawn-evidence --require-result-evidence"
     )
 

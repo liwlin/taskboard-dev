@@ -14,7 +14,7 @@ class TaskboardNextTest(unittest.TestCase):
         result = subprocess.run(
             [sys.executable, str(SCRIPT), "--role", role, "--root", str(root)],
             cwd=ROOT,
-            text=True,
+            encoding="utf-8",
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             check=False,

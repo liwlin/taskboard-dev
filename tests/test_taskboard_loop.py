@@ -43,7 +43,7 @@ class TaskboardLoopTest(unittest.TestCase):
         result = subprocess.run(
             [sys.executable, str(SCRIPT), "--root", str(root), "--format", "json", *args],
             cwd=ROOT,
-            text=True,
+            encoding="utf-8",
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             check=False,
@@ -55,7 +55,7 @@ class TaskboardLoopTest(unittest.TestCase):
         result = subprocess.run(
             [sys.executable, str(SCRIPT), "--root", str(root), *args],
             cwd=ROOT,
-            text=True,
+            encoding="utf-8",
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             check=False,
@@ -67,7 +67,7 @@ class TaskboardLoopTest(unittest.TestCase):
         return subprocess.run(
             [sys.executable, str(SCRIPT), "--root", str(root), "--format", "json", *args],
             cwd=ROOT,
-            text=True,
+            encoding="utf-8",
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             check=False,
@@ -516,7 +516,7 @@ class TaskboardLoopTest(unittest.TestCase):
                     "Ship demo",
                 ],
                 cwd=ROOT,
-                text=True,
+                encoding="utf-8",
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 check=False,
@@ -600,7 +600,7 @@ class TaskboardLoopTest(unittest.TestCase):
                     "Ship demo",
                 ],
                 cwd=ROOT,
-                text=True,
+                encoding="utf-8",
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 check=False,
@@ -1282,7 +1282,7 @@ class TaskboardLoopTest(unittest.TestCase):
                     "--no-target-files",
                 ],
                 cwd=ROOT,
-                text=True,
+                encoding="utf-8",
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 check=False,
@@ -1336,7 +1336,7 @@ class TaskboardLoopTest(unittest.TestCase):
                     "--execute-launches",
                 ],
                 cwd=ROOT,
-                text=True,
+                encoding="utf-8",
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 check=False,
@@ -1390,7 +1390,7 @@ class TaskboardLoopTest(unittest.TestCase):
                     "--execute-launches",
                 ],
                 cwd=ROOT,
-                text=True,
+                encoding="utf-8",
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 check=False,
@@ -1705,7 +1705,10 @@ class TaskboardLoopTest(unittest.TestCase):
         self.assertEqual(payload["state"], "interrupted")
         self.assertEqual(latest["kind"], "taskboard-t0-interruption")
         self.assertEqual(latest["state"], "interrupted")
-        self.assertIn(f'python scripts/taskboard_start.py --root "{root}" --auto', payload["resume_command"])
+        self.assertIn(
+            f'python "{ROOT / "scripts" / "taskboard_start.py"}" --root "{root}" --auto',
+            payload["resume_command"],
+        )
         self.assertIn("--launcher tmux", payload["resume_command"])
         self.assertIn('--agent-template "codex --prompt \\"{target}\\""', payload["resume_command"])
         self.assertIn("--no-target-files", payload["resume_command"])

@@ -134,7 +134,7 @@ def cycle_payload(root: Path, role: str, sleep_seconds: int, gate: bool = False)
         "should_exit": should_exit,
         "recheck_after_seconds": max(0, sleep_seconds),
         "next_cycle_command": (
-            f"python scripts/taskboard.py --root . cycle {normalized_role} "
+            f'python "{Path(__file__).resolve()}" --root . cycle {normalized_role} '
             f"--sleep-seconds {max(0, sleep_seconds)}"
         ),
         "boundary": (
@@ -359,7 +359,8 @@ def run_script_payload(root: Path, script_name: str, script_args: list[str]) -> 
     result = subprocess.run(
         command,
         cwd=root,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         check=False,
@@ -386,7 +387,8 @@ def run_plain_script(root: Path, script_name: str, script_args: list[str]) -> tu
     result = subprocess.run(
         command,
         cwd=root,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         check=False,
@@ -637,4 +639,7 @@ def main(argv: Optional[list[str]] = None) -> int:
 
 
 if __name__ == "__main__":
+    from taskboard_console import configure_utf8_output
+
+    configure_utf8_output()
     raise SystemExit(main())

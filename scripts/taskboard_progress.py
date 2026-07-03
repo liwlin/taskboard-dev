@@ -32,12 +32,19 @@ STARTER_AUTO_BOUNDARY = (
 STARTER_DRY_CHECK_BOUNDARY = "T0 starter dry-check mode: report orchestration without launching workers."
 
 
+SCRIPT_DIR = Path(__file__).resolve().parent
+
+
+def bundled_script_command(script_name: str) -> str:
+    return f'python "{SCRIPT_DIR / script_name}"'
+
+
 def build_decision_command(root: Path, first_stop_gate: dict[str, object]) -> str:
     task = str(first_stop_gate.get("task") or "")
     if not task:
         return ""
     return (
-        f'python scripts/taskboard_decide.py --root "{root}" '
+        f'{bundled_script_command("taskboard_decide.py")} --root "{root}" '
         f'--task {task} --decision "<user answer>"'
     )
 
@@ -58,7 +65,7 @@ def build_resume_command(
 ) -> str:
     if not goal or state == "complete" or completion_ready or stop_gate_count:
         return ""
-    parts = ["python", "scripts/taskboard_start.py", "--root", quote_cli_value(root)]
+    parts = ["python", quote_cli_value(SCRIPT_DIR / "taskboard_start.py"), "--root", quote_cli_value(root)]
     if not auto_mode:
         parts.append("--dry-run")
     config = resume_config if isinstance(resume_config, dict) else {}
@@ -492,7 +499,7 @@ def build_subagent_control(
         next_role = ""
 
     root_arg = quote_cli_value(root)
-    base = f"python scripts/taskboard.py --root {root_arg} subagent"
+    base = f'{bundled_script_command("taskboard.py")} --root {root_arg} subagent'
     can_record_result = state in {"dispatch-next", "await-results"}
     return {
         "subagent_control_state": state,
@@ -553,7 +560,8 @@ def read_scoped_git_status(root: Path, files: list[str]) -> tuple[str, str]:
         result = subprocess.run(
             ["git", "status", "--short", "--", *files],
             cwd=root,
-            text=True,
+            encoding="utf-8",
+            errors="replace",
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             check=False,
@@ -1421,4 +1429,7 @@ def main(argv: Optional[list[str]] = None) -> int:
 
 
 if __name__ == "__main__":
+    from taskboard_console import configure_utf8_output
+
+    configure_utf8_output()
     raise SystemExit(main())

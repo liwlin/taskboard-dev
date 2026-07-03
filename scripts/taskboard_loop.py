@@ -651,8 +651,9 @@ def build_decision_command(root: Path, first_stop_gate: dict[str, object]) -> st
     task = str(first_stop_gate.get("task") or "")
     if not task:
         return ""
+    decide_script = Path(__file__).resolve().parent / "taskboard_decide.py"
     return (
-        f'python scripts/taskboard_decide.py --root "{root}" '
+        f'python "{decide_script}" --root "{root}" '
         f'--task {task} --decision "<user answer>"'
     )
 
@@ -663,7 +664,8 @@ def execute_commands(commands: list[str]) -> list[dict[str, object]]:
         completed = subprocess.run(
             command,
             shell=True,
-            text=True,
+            encoding="utf-8",
+            errors="replace",
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             check=False,
@@ -752,7 +754,8 @@ def validate_agent_preflight(
         completed = subprocess.run(
             preflight_command,
             shell=True,
-            text=True,
+            encoding="utf-8",
+            errors="replace",
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             check=False,
@@ -799,7 +802,8 @@ def validate_agent_preflight(
         probe = default_claude_readiness_probe(command)
         completed = subprocess.run(
             probe,
-            text=True,
+            encoding="utf-8",
+            errors="replace",
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             check=False,
@@ -1475,7 +1479,8 @@ def build_t0_resume_command(
 ) -> str:
     if not goal:
         return ""
-    parts = ["python", "scripts/taskboard_start.py", "--root", quote_cli_value(root), "--auto"]
+    start_script = Path(__file__).resolve().parent / "taskboard_start.py"
+    parts = ["python", quote_cli_value(start_script), "--root", quote_cli_value(root), "--auto"]
     backend_mode = str(resume_config.get("backend") or "auto")
     if backend_mode and backend_mode != "auto":
         parts.extend(["--backend", backend_mode])
@@ -2244,4 +2249,7 @@ def main(argv: Optional[list[str]] = None) -> int:
 
 
 if __name__ == "__main__":
+    from taskboard_console import configure_utf8_output
+
+    configure_utf8_output()
     raise SystemExit(main())

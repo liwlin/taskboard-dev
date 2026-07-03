@@ -30,7 +30,7 @@ class TaskboardProgressTest(unittest.TestCase):
         result = subprocess.run(
             [sys.executable, str(script), "--root", str(root), *args],
             cwd=ROOT,
-            text=True,
+            encoding="utf-8",
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             check=False,
@@ -42,7 +42,7 @@ class TaskboardProgressTest(unittest.TestCase):
         result = subprocess.run(
             [sys.executable, str(script), "--root", str(root), "--format", "json", *args],
             cwd=ROOT,
-            text=True,
+            encoding="utf-8",
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             check=False,
@@ -68,7 +68,7 @@ class TaskboardProgressTest(unittest.TestCase):
         self.assertEqual(progress["task"], task_name)
         self.assertEqual(
             progress["resume_command"],
-            f'python scripts/taskboard_start.py --root "{root}" --dry-run --launcher none',
+            f'python "{START_SCRIPT}" --root "{root}" --dry-run --launcher none',
         )
         self.assertEqual(progress["assignment_state"], "unassigned")
         self.assertIn("T0 is managing T1/T2/T3", progress["user_summary"])
@@ -103,7 +103,7 @@ class TaskboardProgressTest(unittest.TestCase):
                     ),
                 ],
                 cwd=ROOT,
-                text=True,
+                encoding="utf-8",
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 check=False,
@@ -521,9 +521,9 @@ class TaskboardProgressTest(unittest.TestCase):
         self.assertEqual(progress["state"], "needs-supervisor-run")
         self.assertEqual(
             progress["resume_command"],
-            f'python scripts/taskboard_start.py --root "{root}" --dry-run',
+            f'python "{START_SCRIPT}" --root "{root}" --dry-run',
         )
-        self.assertIn(f'resume_command=python scripts/taskboard_start.py --root "{root}" --dry-run', text)
+        self.assertIn(f'resume_command=python "{START_SCRIPT}" --root "{root}" --dry-run', text)
         self.assertIn("Start or resume T0", progress["user_action"])
         self.assertIn("not ask you to manage T1/T2/T3", progress["user_summary"])
 
@@ -698,7 +698,7 @@ class TaskboardProgressTest(unittest.TestCase):
 
         self.assertFalse(progress["auto_mode"])
         self.assertEqual(progress["starter_mode"], "dry-check")
-        self.assertIn(f'python scripts/taskboard_start.py --root "{root}"', progress["resume_command"])
+        self.assertIn(f'python "{START_SCRIPT}" --root "{root}"', progress["resume_command"])
         self.assertNotIn("--auto", progress["resume_command"])
         self.assertIn("--dry-run", progress["resume_command"])
         self.assertIn("--launcher tmux", progress["resume_command"])

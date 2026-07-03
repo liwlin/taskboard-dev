@@ -15,7 +15,7 @@ class TaskboardCompletionTest(unittest.TestCase):
         result = subprocess.run(
             [sys.executable, str(SCRIPT), "--root", str(root), "--format", "json"],
             cwd=ROOT,
-            text=True,
+            encoding="utf-8",
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             check=False,
@@ -27,7 +27,7 @@ class TaskboardCompletionTest(unittest.TestCase):
         result = subprocess.run(
             [sys.executable, str(SCRIPT), "--root", str(root), "--format", "markdown"],
             cwd=ROOT,
-            text=True,
+            encoding="utf-8",
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             check=False,

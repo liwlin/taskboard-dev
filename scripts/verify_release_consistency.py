@@ -146,4 +146,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    from taskboard_console import configure_utf8_output
+
+    configure_utf8_output()
     raise SystemExit(main())

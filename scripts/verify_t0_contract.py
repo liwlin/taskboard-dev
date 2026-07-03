@@ -954,8 +954,20 @@ def verify_t0_contract() -> None:
     require_contains("tests/pressure/cold-resume.md", "must recover the topic from TASKBOARD state")
     require_contains("tests/pressure/cold-resume.md", "Terminal identity is role-bound; topic identity is TASK-bound")
     require_contains("tests/pressure/cold-resume.md", "After every Pending item completion, update the TASK immediately")
-    require_contains("scripts/taskboard_t0.py", 'python scripts/taskboard_sessions.py --root . probe --stale-seconds 300 --goal "<user goal>"')
-    require_contains("scripts/taskboard_t0.py", 'python scripts/taskboard_health.py --root . --stale-minutes 30 --goal "<user goal>"')
+    require_contains(
+        "scripts/taskboard_t0.py",
+        '"taskboard_sessions.py", "--root", ".", "probe", "--stale-seconds", "300", "--goal", \'"<user goal>"\'',
+    )
+    require_contains(
+        "scripts/taskboard_t0.py",
+        '"taskboard_health.py", "--root", ".", "--stale-minutes", "30", "--goal", \'"<user goal>"\'',
+    )
+    # Runtime payloads must emit bundled absolute script paths, not repo-relative
+    # commands that do not exist in target projects (field finding F).
+    require_not_contains("scripts/taskboard_t0.py", "'python scripts/")
+    require_not_contains("scripts/taskboard.py", "python scripts/")
+    require_not_contains("scripts/taskboard_progress.py", "python scripts/")
+    require_not_contains("scripts/taskboard_subagents.py", "python scripts/")
     require_contains("scripts/package.sh", 'cp "$ROOT_DIR/scripts/taskboard_health.py"')
     require_contains("scripts/package.sh", 'cp "$ROOT_DIR/scripts/taskboard_sessions.py"')
     require_contains("scripts/taskboard_health.py", "T0 manager-only")
@@ -1037,4 +1049,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    from taskboard_console import configure_utf8_output
+
+    configure_utf8_output()
     raise SystemExit(main())

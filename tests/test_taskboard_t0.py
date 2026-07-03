@@ -16,7 +16,7 @@ class TaskboardT0Test(unittest.TestCase):
         result = subprocess.run(
             [sys.executable, str(SCRIPT), "--root", str(root), "--format", "json", *args],
             cwd=ROOT,
-            text=True,
+            encoding="utf-8",
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             check=False,
@@ -28,7 +28,7 @@ class TaskboardT0Test(unittest.TestCase):
         result = subprocess.run(
             [sys.executable, str(SCRIPT), "--root", str(root), *args],
             cwd=ROOT,
-            text=True,
+            encoding="utf-8",
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             check=False,
@@ -148,7 +148,8 @@ class TaskboardT0Test(unittest.TestCase):
         self.assertEqual(manifest["roles"], ["T1", "T2", "T3"])
         self.assertEqual(manifest["recovery_order"][0], "T2")
         self.assertIn("TASKBOARD filenames", manifest["sync_contract"])
-        self.assertIn("taskboard_next.py --role T0", " ".join(manifest["health_checks"]))
+        self.assertIn('taskboard_next.py" --role T0', " ".join(manifest["health_checks"]))
+        self.assertNotIn("python scripts/", " ".join(manifest["health_checks"]))
 
     def test_goal_without_active_tasks_dispatches_t1_to_create_board_work(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -486,7 +487,7 @@ class TaskboardT0Test(unittest.TestCase):
             ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)],
             cwd=root,
             env=env,
-            text=True,
+            encoding="utf-8",
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             check=False,
@@ -610,7 +611,7 @@ class TaskboardT0Test(unittest.TestCase):
             ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)],
             cwd=root,
             env=env,
-            text=True,
+            encoding="utf-8",
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             check=False,

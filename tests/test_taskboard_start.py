@@ -20,7 +20,7 @@ class TaskboardStartTest(unittest.TestCase):
         result = subprocess.run(
             [sys.executable, str(SCRIPT), "--root", str(root), "--format", "json", *args],
             cwd=ROOT,
-            text=True,
+            encoding="utf-8",
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             check=False,
@@ -173,7 +173,7 @@ class TaskboardStartTest(unittest.TestCase):
                     'codex --prompt-file "{target_file}"',
                 ],
                 cwd=ROOT,
-                text=True,
+                encoding="utf-8",
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 check=False,
@@ -216,7 +216,7 @@ class TaskboardStartTest(unittest.TestCase):
                     "__taskboard_missing_agent__ --prompt-file \"{target_file}\"",
                 ],
                 cwd=ROOT,
-                text=True,
+                encoding="utf-8",
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 check=False,
@@ -266,7 +266,7 @@ class TaskboardStartTest(unittest.TestCase):
                     ),
                 ],
                 cwd=ROOT,
-                text=True,
+                encoding="utf-8",
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 check=False,
@@ -571,7 +571,7 @@ class TaskboardStartTest(unittest.TestCase):
         self.assertEqual(payload["kind"], "taskboard-t0-interruption")
         self.assertEqual(payload["state"], "interrupted")
         self.assertEqual(payload["goal"], "Ship demo")
-        self.assertIn(f'python scripts/taskboard_start.py --root "{root}"', payload["resume_command"])
+        self.assertIn(f'python "{SCRIPT}" --root "{root}"', payload["resume_command"])
         self.assertNotIn("--auto", payload["resume_command"])
         self.assertIn("--launcher tmux", payload["resume_command"])
         self.assertIn("--stale-minutes 12", payload["resume_command"])

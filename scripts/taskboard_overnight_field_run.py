@@ -101,14 +101,18 @@ def failure_payload(root: Path, command: str, failures: list[str], marker: Optio
     }
 
 
+def taskboard_cli_command() -> str:
+    return f'python "{Path(__file__).resolve().parent / "taskboard.py"}"'
+
+
 def next_command(root: Path, stage: str) -> str:
     root_text = str(root.resolve())
     if stage == "start":
-        return f'python scripts/taskboard.py --root "{root_text}" verify overnight start'
+        return f'{taskboard_cli_command()} --root "{root_text}" verify overnight start'
     if stage == "resume":
-        return f'python scripts/taskboard.py --root "{root_text}" verify overnight resume'
+        return f'{taskboard_cli_command()} --root "{root_text}" verify overnight resume'
     if stage == "verify":
-        return f'python scripts/taskboard.py --root "{root_text}" verify overnight verify'
+        return f'{taskboard_cli_command()} --root "{root_text}" verify overnight verify'
     return ""
 
 
@@ -119,8 +123,9 @@ def quote_cli_value(value: object) -> str:
 
 def t0_prepare_command(root: Path, goal_override: Optional[str] = None) -> str:
     goal = read_runtime_goal(root) or goal_override or "<user goal>"
+    start_script = Path(__file__).resolve().parent / "taskboard_start.py"
     return (
-        "python scripts/taskboard_start.py "
+        f'python "{start_script}" '
         f"--root {quote_cli_value(root.resolve())} "
         f"--goal {quote_cli_value(goal)}"
     )
@@ -508,4 +513,7 @@ def main(argv: Optional[list[str]] = None) -> int:
 
 
 if __name__ == "__main__":
+    from taskboard_console import configure_utf8_output
+
+    configure_utf8_output()
     raise SystemExit(main())

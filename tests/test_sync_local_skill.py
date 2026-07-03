@@ -51,7 +51,7 @@ class SyncLocalSkillTest(unittest.TestCase):
                 *extra_args,
             ],
             cwd=ROOT,
-            text=True,
+            encoding="utf-8",
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             check=False,

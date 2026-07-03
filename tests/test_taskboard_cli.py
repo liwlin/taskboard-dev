@@ -17,7 +17,7 @@ class TaskboardCliTest(unittest.TestCase):
         result = subprocess.run(
             [sys.executable, str(SCRIPT), "--root", str(root), "--format", "json", *args],
             cwd=ROOT,
-            text=True,
+            encoding="utf-8",
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             check=False,
@@ -127,7 +127,8 @@ class TaskboardCliTest(unittest.TestCase):
         self.assertEqual(payload["action"], "idle-recheck")
         self.assertFalse(payload["should_exit"])
         self.assertEqual(payload["recheck_after_seconds"], 120)
-        self.assertIn("taskboard.py --root . cycle T3 --sleep-seconds 120", payload["next_cycle_command"])
+        self.assertIn('taskboard.py" --root . cycle T3 --sleep-seconds 120', payload["next_cycle_command"])
+        self.assertNotIn("python scripts/", payload["next_cycle_command"])
         self.assertIn("empty queue is not completion", payload["boundary"])
 
     def test_cycle_gate_exits_10_when_goal_complete_and_queue_empty(self):
