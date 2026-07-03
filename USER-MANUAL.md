@@ -281,7 +281,15 @@ python scripts/taskboard_loop.py --root . --goal "完成 <你的开发目标>" -
 
 目标文件还包含 `Interactive prompt contract`：worker 终端不得弹出交互式选项菜单、radio/select 或 `Enter to select` 问题。T1/T2/T3 对角色职责内、可逆的技术选择直接决策并记录理由；例如 T1 做 LLM 选型或可行性研究时，应自行选择保守的信息收集路径并写入 spec/plan/STATE/history。只有产品行为、范围、隐私、凭据、付费/成本、破坏性操作或重复失败策略才升级为 T0 stop gate。
 
-当新显式目标与 `.taskboard/t0/goal.json` 里保存的旧目标不同，T0 会创建一个 `T1-方案需修改` intake TASK，使正在 `/loop` 的 T1 能通过 TASKBOARD 文件名接到新增需求；这个 intake TASK 只记录用户目标和边界，不预填 REQ、优先级、架构、验收或任务拆分。如果 `docs/STATE.md` 仍有上一 milestone 的 `Goal Complete: yes/true`，T0 同时会把该完成哨兵复位为 `Goal Complete: no`，记录 `.taskboard/t0/goal-reset.json`，并强制刷新 `.taskboard/targets/taskboard-T*.md`。用户不需要手工修改 target 文件、粘贴 prompts 或重启 T1 来开始新 milestone。
+goal intake 由看板状态触发（v4.5.38）：只要 `.taskboard/t0/goal.json` 已保存目标、活跃队列为空且 `docs/STATE.md` 没有 goal-complete 哨兵，T0 就会创建一个 `T1-方案需修改` intake TASK——目标变更、同字符串重提未完成目标、goal.json 先写后跑工具三种时序都会触发（marker 保证幂等），使正在 `/loop` 的 T1 能通过 TASKBOARD 文件名接到新增需求；这个 intake TASK 只记录用户目标和边界，不预填 REQ、优先级、架构、验收或任务拆分，也不会被停止门扫描误判。如果 `docs/STATE.md` 仍有上一 milestone 的 `Goal Complete: yes/true`，T0 同时会把该完成哨兵复位为 `Goal Complete: no`，记录 `.taskboard/t0/goal-reset.json`，并强制刷新 `.taskboard/targets/taskboard-T*.md`。用户不需要手工修改 target 文件、粘贴 prompts 或重启 T1 来开始新 milestone。
+
+v4.5.38 的 worker 存活与恢复机制（全部机器强制，不依赖 agent 自觉）：
+
+- **受监督重启循环**：生成的 `taskboard-T*.launch.ps1` / `launch-role.ps1` 把 agent 包在 `while` 循环里，每轮先刷新 alive 标记和 session heartbeat 再启动 agent；退出门只有三个——`taskboard.py cycle T{N} --gate` 返回 10（goal-complete 哨兵 + 空队列）、用户创建 `.taskboard/pause/T{N}` 暂停标记、连续 3 次快速退出触发熔断（写 `.taskboard/t0/launch-fault-T{N}.json`，防认证故障重启风暴）。agent 取消自己的 `/loop` 或崩溃只损失一个重启周期。
+- **常驻 T0 监督 tab**：terminal 后端额外输出 `supervisor_launch_command`（独立于三条 worker launch commands，不会被递归执行），打开 `taskboard-T0-supervisor` tab 常驻运行 `taskboard_start.py --progress`，自动探测心跳、重发 target、重拉过期 worker。`taskboard_start.py` 终态退出码：0 完成、2 配置错误、3 停止门、4 缺目标、130 中断；监督 tab 在停止门期间每 60 秒复查，用户用 `decision_command` 记录决策后自动继续。
+- **守卫式恢复动词**：`python scripts/taskboard.py --root . recover T{N}` 是唯一合法恢复路径且**永不 kill 进程**——任一新鲜信号（alive 标记 / heartbeat / TASK mtime）返回 `reissue-target` 拒绝重拉；heartbeat 里的 pid 已不存在归类为 `exited`（不是身份不匹配）允许重拉；信号全部过期但 pid 存活返回 `wait-then-recheck`。手写 `Stop-Process`/`taskkill`/`Win32_Process` 匹配是 Red Flag。
+- **进度可见性**：每轮 supervisor 迭代把六行人类可读状态覆写到 `.taskboard/t0/STATUS.md`（生成视图，不是任务状态）；`--progress` 每轮向 stderr 打一行状态。用户看 tab 或 STATUS.md 即可，不需要向 T0 提问。
+- **UTF-8 控制面**：所有脚本入口经内置 `taskboard_console.py` 统一输出 UTF-8，GBK 控制台/管道不再出现中文乱码；运行时输出的命令一律使用 skill 安装目录的绝对路径，可直接在目标项目复制执行。
 
 `taskboard_t0.py` 还会返回机器可读的 `goal_intake` packet：`kind=taskboard-t0-goal-intake`、`next_owner=T1`、allowed intake fields、forbidden fields（`requirements`、`architecture`、`interface_specs`、`task_splits`、`acceptance_criteria`），以及 forbidden seed patterns（REQ skeletons、priorities、interface signatures、task IDs、verify checklists、MAP risk sections）。这就是 T0 的播种上限：T0 只能携带用户目标和 source material，需求拆解、上下文文件、TASK 创建和验收标准必须由 T1 拥有。
 每个生成的目标还会包含 `Default tooling contract` 和 `Required skills evidence`：T1 默认优先使用 `superpowers:brainstorming` / `superpowers:writing-plans` 等规划工具；T2 的 L2/L3 审核默认优先使用 Codex code review、review subagent 或 `superpowers:requesting-code-review` 等独立审核工具；T3 在改源码前必须评估能否用 Codex native subagents 或可用 multi-agent 工具安全切分并行开发。每个 worker 在交接前都必须把使用的 tool/skill、结果，以及 fallback reason 记录到 TASK、history、review note 或 dev-log 中。T2 还包含 `Evidence enforcement gate`：缺失 Required skills evidence 是审核失败，除非用户明确 override，否则退回产出该任务的角色补证据。
@@ -869,6 +877,8 @@ Glob docs/taskboard/TASK-*.T3-*.md
 
 ### 固定间隔 loop 兼容方式
 
+> 注意：这是**手动兼容路径**。T0 生成的 `taskboard-T*.launch.ps1` 已内置 `/loop 2m` 加受监督重启循环，托管模式下用户不需要手动贴任何 /loop 命令；本节的 `3m` 建议只适用于手动管理角色终端的旧式用法。
+
 如果客户端仍使用固定间隔 loop，**统一用 `3m` 间隔**（不要再用早期的 `30s`）：
 
 ```
@@ -930,6 +940,12 @@ T0 或角色**不得**仅因当前某一个队列为空就建议退出 `/loop`�
 ---
 
 ## 10. 内置命令
+
+### /taskboard-start（已安装的斜杠入口）
+
+v4.5.38 起随 skill 一起安装到 `~/.claude/commands`（`scripts/sync-local-skill.ps1` 负责），`/taskboard_start` 下划线拼写同样有效。输入 `/taskboard-start "<目标>"` 即等价于加载 T0 角色并运行一条命令入口 `taskboard_start.py --goal "<目标>"`。
+
+确定性看板操作统一走紧凑 CLI `python scripts/taskboard.py`（status / next / move / alive / cycle（--gate）/ recover / stall / launch-probe / decide / verify / subagent），以下 `/taskboard-*` 伪命令是角色会话内的约定动作：
 
 ### /taskboard-progress
 
@@ -1070,6 +1086,8 @@ T1 在创建任务时通过 `**Review**: L{N}` 预设审核级别，T2 可根据
 | 2 | HANDOFF.md 存在 | 显示恢复顺序 |
 | 3 | Glob 超时任务 | mtime > 30 分钟 → 警告用户 |
 
+worker 疑似停滞时，T0 先看 `.taskboard/t0/STATUS.md` 的各角色存活状态，再用 `python scripts/taskboard.py --root . recover T{N}` 取得机器判定（active → 只重发 target；exited/stale → 重拉；stale-but-running → 等待复查）。崩溃的 worker 终端由受监督重启循环自动重启，不需要用户救场。
+
 ---
 
 ## 15. 暂停与交接
@@ -1077,6 +1095,8 @@ T1 在创建任务时通过 `**Review**: L{N}` 预设审核级别，T2 可根据
 ### 暂停
 
 在任意终端执行 `/taskboard-pause`，生成 `docs/HANDOFF.md`。
+
+需要让某个受监督 worker 的重启循环停下时，创建对应暂停标记文件：`.taskboard/pause/T1`、`.taskboard/pause/T2`、`.taskboard/pause/T3`（暂停 T0 监督 tab 用 `.taskboard/pause/T0`）。删除标记后下次启动脚本恢复常驻。
 
 ### 恢复
 

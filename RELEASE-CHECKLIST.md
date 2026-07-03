@@ -8,8 +8,8 @@ package happened exactly that way.
 
 ```bash
 python -m unittest
-python scripts/verify_t0_contract.py
-python scripts/verify_release_consistency.py
+python scripts/verify_t0_contract.py        # or: python scripts/taskboard.py --root . verify contract
+python scripts/verify_release_consistency.py  # or: python scripts/taskboard.py --root . verify release
 ```
 
 All three must pass. `verify_release_consistency.py` confirms the version in
@@ -30,7 +30,8 @@ Produces `dist/taskboard-dev-<version>.tar.gz` and `.zip`.
 Get-FileHash dist\taskboard-dev-*.tar.gz, dist\taskboard-dev-*.zip -Algorithm SHA256
 ```
 
-Record the SHA256 values in the development record for the release.
+Record the SHA256 values in the development record for the release
+(`docs/records/DEVELOPMENT-RECORD-<version>.md`).
 
 ## 4. Publish
 
@@ -47,8 +48,9 @@ Record the SHA256 values in the development record for the release.
 .\scripts\sync-local-skill.ps1
 ```
 
-Confirm `~/.claude/skills/taskboard-dev/SKILL.md` matches the repo and
-`taskboard_watchdog.py` is present.
+Confirm `~/.claude/skills/taskboard-dev/SKILL.md` matches the repo, the sync
+output file count matches the package manifest, and the slash entries
+`taskboard-start.md` / `taskboard_start.md` landed in `~/.claude/commands`.
 
 ## Git divergence policy
 

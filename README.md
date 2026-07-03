@@ -21,15 +21,30 @@
 ├── SKILL.md                         # skill 主体说明，agent 实际读取的核心文件
 ├── USER-MANUAL.md                   # 中文用户手册
 ├── README.md                        # 发布/安装说明
+├── RELEASE-CHECKLIST.md             # 发布流程检查单
+├── PROPOSAL-v5-architecture.md      # 架构提案与实施状态（L0-L3 四层）
+├── commands/
+│   ├── taskboard-start.md           # /taskboard-start 斜杠入口（随 skill 安装到 ~/.claude/commands）
+│   └── taskboard_start.md           # 下划线拼写别名
 ├── references/
-│   └── taskboard-template.md        # 初始化 docs/taskboard 时使用的模板参考
+│   ├── taskboard-template.md        # 初始化 docs/taskboard 时使用的模板参考
+│   └── role-t0.md / role-t1.md / role-t2.md / role-t3.md  # 各角色边界与流程（按角色加载）
+├── docs/
+│   ├── records/                     # 历史开发记录、backlog、实测发现、启动排查实录
+│   └── superpowers/plans/           # 已执行的实现计划
 ├── tests/
-│   └── test_t0_contract.py          # T0 协议 smoke test
+│   ├── test_*.py                    # 单元测试（含运行时级启动脚本测试）
+│   └── pressure/                    # 角色纪律压力测试场景与运行日志
 └── scripts/
     ├── package.sh                   # 生成发布包
-    ├── taskboard.py                 # v4.5 compact CLI: status/next/move/alive/cycle/launch-probe/stall/decide/verify
-    ├── taskboard_t0.py              # 生成 T0 自动创建/恢复角色终端的调度计划
-    ├── taskboard_loop.py            # T0 supervisor loop: session probe + queue health + dispatch
+    ├── sync-local-skill.ps1         # 同步发布清单到本地 skill 目录并安装斜杠命令
+    ├── taskboard_start.py           # T0 一条命令入口（常驻 supervisor，terminal 后端生成监督 tab）
+    ├── taskboard.py                 # compact CLI: status/next/move/alive/cycle(--gate)/recover/launch-probe/stall/decide/verify/subagent
+    ├── taskboard_console.py         # 控制面 UTF-8 输出助手
+    ├── taskboard_t0.py              # 生成 T0 调度计划、角色 target 文件与受监督启动脚本
+    ├── taskboard_loop.py            # T0 supervisor loop: session probe + queue health + dispatch + STATUS.md
+    ├── taskboard_watchdog.py        # 只恢复 T0 supervisor 的 watchdog/guardian
+    ├── taskboard_subagents.py       # native-subagent 派发记录库（taskboard.py subagent 后端）
     ├── taskboard_cold_resume_acceptance.py # 验收真实冷恢复证据
     ├── taskboard_framework_readiness.py # 汇总全流程框架 readiness 与剩余 field gaps
     ├── taskboard_overnight_field_run.py # 记录真实隔夜 field run 的 start/resume/verify 证据
@@ -42,7 +57,8 @@
     ├── taskboard_stopgates.py       # T0 stop-gate aggregation for user decisions
     ├── taskboard_decide.py          # T0 records user stop-gate decisions and resumes T1
     ├── taskboard_next.py            # 根据文件名状态选择下一个角色/任务
-    └── verify_t0_contract.py        # 校验 T0 协议和发布文档
+    ├── verify_t0_contract.py        # 校验 T0 协议和发布文档
+    └── verify_release_consistency.py # 校验版本串与发布清单一致性
 ```
 
 ## 安装
@@ -63,7 +79,9 @@ git clone <YOUR_GITHUB_REPO_URL> ~/.claude/skills/taskboard-dev
 如果你的客户端使用不同的 skill 安装方式，请保持目录内至少包含：
 
 - `SKILL.md`
-- `references/taskboard-template.md`
+- `references/taskboard-template.md` 与 `references/role-t0.md`…`role-t3.md`
+- `scripts/`（含 `taskboard_start.py`、`taskboard.py`、`taskboard_console.py` 等控制面脚本）
+- `commands/taskboard-start.md`（以及下划线别名；Claude Code 用户可由 `scripts/sync-local-skill.ps1` 自动装入 `~/.claude/commands`）
 
 ### 方式二：使用发布包
 
@@ -88,7 +106,7 @@ dist/taskboard-dev-v4.5.38.zip
 
 T0 只做管理员和调度器，不直接执行开发任务。需求拆解交给 T1，审核和验证交给 T2，实现、测试、提交交给 T3。
 
-一条命令入口：
+一条命令入口（Claude Code 里也可直接输入 `/taskboard-start "<user goal>"`，斜杠命令随 skill 一起安装，`/taskboard_start` 下划线拼写同样有效）：
 
 ```bash
 python scripts/taskboard_start.py --goal "<user goal>"
@@ -102,7 +120,9 @@ terminal/isolation requests to three managed worker terminals.
 
 默认使用 Windows Terminal 创建/恢复 `taskboard-T1/T2/T3`，并把每个 worker 的角色目标写入 `.taskboard/targets/taskboard-T*.md`；默认 Claude 启动还会生成 `.taskboard/targets/taskboard-T*.launch.ps1`，Windows Terminal 只执行短 `powershell -File` 命令。脚本会先清理继承的 `CLAUDE*` 环境变量、探测 Git Bash 并设置 `CLAUDE_CODE_GIT_BASH_PATH`，再用 skill 内置脚本路径 bootstrap-refresh `.taskboard/alive/T{N}` 并写 launched session heartbeat，然后设置 `TASKBOARD_TARGET_FILE` 指向对应 UTF-8 target 文件，最后用 `/loop 2m /taskboard-dev T{N}` 和 `--dangerously-skip-permissions` 启动 Claude。这样 worker 默认持续循环，不会只跑一回合后停在交互提示符，也避免通过 PowerShell、Windows Terminal 或 `claude.exe` argv 内联传递超长 prompt。只传 `--goal` 就会进入一键自动模式：执行 T0 管理面的启动/恢复命令，并持续运行到目标完成或触发停止门。可以追加 `--fallback-launcher powershell` 或重复追加多个 fallback launcher；当主 launcher 失败时，T0 会自动按顺序重试备用 launcher，而不是立刻要求用户接管 T1/T2/T3。如果没有传入目标且没有保存的目标，T0 会在第一轮 `needs-goal` 后停下并要求用户给 T0 一个目标，不会无意义空转。只做调度检查时显式加 `--dry-run --iterations 1 --launcher none`。Codex 或其他客户端仍可通过 `--agent-template 'codex --prompt "{target}"'` 或支持的 `{target_file}` 模板覆盖默认值。
 
-当运行中的项目收到新的显式目标时，T0 不再只改 `.taskboard/targets/taskboard-T1.md` 文本；它会创建一个 `T1-方案需修改` intake TASK，让已经在 `/loop` 中的 T1 从 TASKBOARD 文件名自动接手。该 TASK 只携带用户目标和边界，不会预填 REQ、优先级、架构、验收或任务拆分。
+v4.5.38 起，worker 的存活不再依赖 agent 自觉：生成的 `taskboard-T*.launch.ps1` 和 `launch-role.ps1` 把 agent 包在受监督的重启循环里，退出门全部机器可判定——`taskboard.py cycle T{N} --gate` 返回 10（goal-complete 哨兵 + 空队列）、用户创建 `.taskboard/pause/T{N}` 暂停标记，或连续 3 次快速退出触发熔断并写 `.taskboard/t0/launch-fault-T{N}.json`。agent 取消自己的 `/loop` 或崩溃只损失一个重启周期。terminal 后端同时输出 `supervisor_launch_command`：一个独立的 `taskboard-T0-supervisor.launch.ps1` 常驻监督 tab，持续运行 `taskboard_start.py --progress`，自动探测心跳、重发 target、重拉过期 worker；`taskboard_start.py` 的终态退出码（0 完成 / 2 配置错误 / 3 停止门 / 4 缺目标 / 130 中断）让监督 tab 在停止门期间每 60 秒复查、用户记录决策后自动继续。所有控制面脚本输出统一为 UTF-8（由内置 `taskboard_console.py` 配置），GBK 控制台不再出现中文乱码。
+
+goal intake 由看板状态触发：只要 `.taskboard/t0/goal.json` 已保存目标、活跃队列为空且 `docs/STATE.md` 没有 goal-complete 哨兵，T0 就会创建一个 `T1-方案需修改` intake TASK（同字符串重提未完成目标也会触发；marker 保证幂等），让已经在 `/loop` 中的 T1 从 TASKBOARD 文件名自动接手。该 TASK 只携带用户目标和边界，不会预填 REQ、优先级、架构、验收或任务拆分，也不会被误判为停止门。
 
 worker 终端不得弹出交互式选项菜单、radio/select 或 `Enter to select` 问题。T1/T2/T3 对角色职责内、可逆的技术选择直接决策并记录理由；例如 T1 做 LLM 可行性研究时应自行选择保守的信息收集路径，而不是让用户或 T0 代选。只有产品行为、范围、隐私、凭据、付费/成本、破坏性操作或重复失败策略才升级为 T0 stop gate。
 
@@ -125,6 +145,8 @@ python scripts/taskboard.py --root . next T0
 python scripts/taskboard.py --root . move TASK-001.v1.T3-待执行.md T3-待验证 --note "verified locally"
 python scripts/taskboard.py --root . alive T2
 python scripts/taskboard.py --root . cycle T2 --sleep-seconds 120
+python scripts/taskboard.py --root . cycle T2 --gate
+python scripts/taskboard.py --root . recover T1
 python scripts/taskboard.py --root . launch-probe --launcher windows-terminal
 python scripts/taskboard.py --root . stall --minutes 30
 python scripts/taskboard.py --root . decide TASK-001.v1.T1-待决策.md --answer "<user answer>"
@@ -141,11 +163,15 @@ python scripts/taskboard_loop.py --root . --native-result-receipt-json '{"role":
 
 `move` 会校验状态名、rename、写入 `docs/taskboard/history/TASK-NNN.history.md` 并刷新 mtime；非法状态（例如编造的 `T3-待合并-L2`）会被拒绝且不改文件。
 
+`recover` 是唯一合法的 worker 恢复路径，且**永不 kill 进程**：任一新鲜信号（alive 标记 / session 心跳 / TASK mtime）都会拒绝重拉并返回 `reissue-target`；心跳里的 pid 已不存在时归类为 `exited`（不是身份不匹配），允许重拉；信号全部过期但 pid 仍存活时返回 `wait-then-recheck` 等待窗口。手写 `Stop-Process`/`taskkill`/`Win32_Process` 匹配是 Red Flag。`cycle --gate` 供受监督启动脚本使用：goal-complete 哨兵 + 空队列时以退出码 10 通知外层循环收尾。
+
 `launch-probe` 复用 supervisor loop 的 agent preflight 规则，但不启动 worker、不写 runtime state。它输出 `kind=taskboard-launch-probe`、`state`、`agent_preflight` 和 `recommended_backend`，让 T0 在同一回合内决定 terminal / subagent / fix-config 路径。`alive` 会 touch `.taskboard/alive/T{N}`，作为 worker 每轮循环的轻量 liveness marker。T0 的 session probe 会读取这个 mtime，即使 `.taskboard/sessions/taskboard-T{N}.json` 尚未写入，也能判断该角色循环仍然存活；具体 TASK 的认领仍由下面的 assignment heartbeat 负责。
 
 首次传入 `--goal` 后，T0 会把用户目标保存到 `.taskboard/t0/goal.json`。T0 重启或恢复时可以不再重复输入目标；这个 `taskboard-t0-goal` 文件只是 T0 控制面恢复状态，不是 TASKBOARD 任务状态。
 
 `taskboard_start.py` 使用和 supervisor loop 相同的运行态文件：默认写 `.taskboard/t0/latest.json`、`.taskboard/t0/events.jsonl` 和 `.taskboard/targets/taskboard-T*.md`。默认入口会把 `auto_mode`、`starter_mode`、`resume_config` 和 `launch_probe` 持久写入 latest snapshot，并把 `launch_probe_state`、`launch_probe_recommended_backend`、`launch_probe_reason` 写入 event log，再由 `taskboard_progress.py` 读出，方便恢复后确认当前 T0 是一键自动入口还是 dry check，并保留上次 T0 的 launcher、fallback launcher、agent template、agent preflight、lease、interval、target-file mode 和 terminal/subagent backend recommendation；恢复命令会保留 auto vs dry-check、`--fallback-launcher`、`--launcher none`、`--agent-preflight-command`、`--no-agent-preflight` 和 `--no-target-files`。需要 dry check 且不留下事件日志时使用 `--dry-run --no-event-log`。短跑验证时可以给 `--dry-run --iterations 1 --launcher none`，验证调度路径但不打开 worker 终端。
+
+每次 supervisor 迭代还会把六行人类可读状态覆写到 `.taskboard/t0/STATUS.md`（目标、状态、下一派发、队列计数、各 worker 存活、待办用户动作）；它只是生成的 T0 视图，TASKBOARD 文件名仍是唯一任务状态。加 `--progress` 时每轮迭代向 stderr 打一行紧凑状态（监督 tab 默认开启），用户瞄一眼 tab 或 STATUS.md 即可了解进度，无需向 T0 提问。
 
 如果用户按 Ctrl-C 或终端向 `taskboard_start.py` / 直接运行的 `taskboard_loop.py` 发送 `KeyboardInterrupt`，入口会返回 130，并输出 `taskboard-t0-interruption`、`state=interrupted`、`resume_command` 和 `user_action`。这个中断报告也会持久写入 `.taskboard/t0/latest.json` 和 `.taskboard/t0/events.jsonl`，所以即使终端输出丢失，`taskboard_progress.py` 仍能从最新 T0 控制面状态重建恢复命令。如果 latest snapshot 被禁用或丢失，progress 会把 latest event 的 `interrupted` 状态提升为用户可见的 T0 恢复状态，并继续从 event `resume_config` 重建命令。这个恢复命令仍然恢复 T0 自己，并保留上次 auto vs dry-check、launcher、fallback launcher、agent template、lease、interval 和 target-file mode 配置；用户不需要改去手动管理 T1/T2/T3。
 
@@ -429,10 +455,11 @@ VERSION=v4.5.38 ./scripts/package.sh
 - [ ] `python scripts/taskboard_stopgates.py --root .`
 - [ ] `python scripts/taskboard_completion.py --root .`
 - [ ] `python scripts/verify_t0_contract.py`
+- [ ] `python scripts/verify_release_consistency.py`
 - [ ] `python -m unittest`
 - [ ] `./scripts/package.sh`
-- [ ] 解压 `dist/taskboard-dev-v*.tar.gz`，确认包含 `SKILL.md`、`USER-MANUAL.md`、`README.md`、`references/taskboard-template.md`
-- [ ] 推送到 GitHub
+- [ ] 解压 `dist/taskboard-dev-v*.tar.gz`，确认包含 `SKILL.md`、`USER-MANUAL.md`、`README.md`、`references/taskboard-template.md`、`references/role-t*.md`、`commands/taskboard-start.md`、`scripts/taskboard_console.py`
+- [ ] 推送到 GitHub（commit + tag + release 资产，见 `RELEASE-CHECKLIST.md`）
 
 ## License
 

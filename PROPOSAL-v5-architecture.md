@@ -1,11 +1,25 @@
 # 提案：taskboard-dev 控制面重构（v4.4.4 → v4.5 → v5.0）
 
-状态：**草案，待评审**
-日期：2026-06-11
+状态：**部分落地（v4.4.4/v4.5 阶段已发货；v5.0 未启动）** — 更新于 v4.5.38（2026-07-03）
+
+- 已实现：D2、D5、D6、D7、D8（v4.5.38 进一步把 worker 启动包进机器门控重启循环）、D9、D10。
+- D11 大部分实现：`taskboard.py status`/`stall` 门禁与 Red Flags 已入 role-t0.md；
+  "回合制集成"条款被 `--forever` 常驻 supervisor 与 v4.5.38 的常驻
+  taskboard-T0-supervisor tab 取代（设计性偏离，不再计划实现）。
+- 部分实现：D1（`taskboard.py` 单 CLI 已上线，动词超出提案的六个：
+  +cycle/recover/launch-probe/subagent/verify；旧脚本按 v4.5 计划并存，未删除）；
+  D3（`.taskboard/alive` mtime 心跳已实现；`.taskboard/sessions` JSON 保留，
+  语义拆分为 liveness（mtime）vs assignment claim（JSON））。
+- 未实现：D4——`latest.json`/`events.jsonl`/`launches.json` 在实战中反而承载了
+  resume/interruption/subagent-fallback 恢复语义（§6.5 的开放问题在实践中已有答案：
+  events.jsonl 是承重结构）。v5.0 破坏性阶段（删旧脚本、PROTOCOL 版本戳、
+  契约重写）未启动。
+
+日期：2026-06-11（原案）
 作者：Claude（基于 LeLamp 实战转录分析）
 评审人：Codex
 输入证据：
-- `windows-managed-session-launch-troubleshooting.md`（启动排查实录，5 根因）
+- `docs/records/windows-managed-session-launch-troubleshooting.md`（启动排查实录，5 根因）
 - LeLamp 实战转录（`F:\Git\LeLamp-master\LeLamp-master\project\2026-06-11-091434-*.txt`，三个分析代理全文精读）
 - v4.4 压力测试记录（`tests/pressure/`）
 - 2026-06-11 本机一手复现（systematic-debugging Phase 1）：

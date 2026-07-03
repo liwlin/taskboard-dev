@@ -469,7 +469,7 @@ class T0ContractTest(unittest.TestCase):
 
     def test_v5_field_evidence_files_are_present(self):
         proposal = (ROOT / "PROPOSAL-v5-architecture.md").read_text(encoding="utf-8")
-        troubleshooting = ROOT / "windows-managed-session-launch-troubleshooting.md"
+        troubleshooting = ROOT / "docs" / "records" / "windows-managed-session-launch-troubleshooting.md"
 
         self.assertIn("windows-managed-session-launch-troubleshooting.md", proposal)
         self.assertTrue(troubleshooting.exists())
