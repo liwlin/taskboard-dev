@@ -6,6 +6,7 @@
 param(
     [string]$RepoRoot = (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)),
     [string]$Destination = (Join-Path $env:USERPROFILE ".claude\skills\taskboard-dev"),
+    [string]$CommandsDestination = (Join-Path $env:USERPROFILE ".claude\commands"),
     [switch]$DryRun,
     [switch]$PruneStale
 )
@@ -56,6 +57,17 @@ foreach ($relative in $manifest) {
         New-Item -ItemType Directory -Force $targetDir | Out-Null
     }
     Copy-Item $source $target -Force
+}
+
+# Slash-command entry files also install to the user commands directory so
+# /taskboard-start works (field finding P2-5: users type it before reading docs).
+$commandFiles = @($manifest | Where-Object { $_ -like "commands/*" })
+foreach ($relative in $commandFiles) {
+    $source = Join-Path $RepoRoot ($relative -replace '/', '\')
+    if (-not (Test-Path $CommandsDestination)) {
+        New-Item -ItemType Directory -Force $CommandsDestination | Out-Null
+    }
+    Copy-Item $source (Join-Path $CommandsDestination (Split-Path -Leaf $relative)) -Force
 }
 
 function Test-ProtectedLocalPath {

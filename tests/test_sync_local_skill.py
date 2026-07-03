@@ -76,6 +76,39 @@ class SyncLocalSkillTest(unittest.TestCase):
             self.assertTrue((destination / ".taskboard" / "latest.json").exists())
             self.assertTrue((destination / "local-note.md").exists())
 
+    def test_sync_installs_command_files_to_commands_destination(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            repo = self.make_repo(base)
+            (repo / "commands").mkdir()
+            (repo / "commands" / "taskboard-start.md").write_text("start\n", encoding="utf-8")
+            (repo / "scripts" / "package.sh").write_text(
+                "\n".join(
+                    [
+                        'cp "$ROOT_DIR/SKILL.md" "$STAGE_DIR/SKILL.md"',
+                        'cp "$ROOT_DIR/commands/taskboard-start.md" "$STAGE_DIR/commands/taskboard-start.md"',
+                        "",
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            destination = base / "dest"
+            commands_destination = base / "user-commands"
+
+            result = self.run_sync(
+                repo, destination, "-CommandsDestination", str(commands_destination)
+            )
+
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertEqual(
+                (destination / "commands" / "taskboard-start.md").read_text(encoding="utf-8"),
+                "start\n",
+            )
+            self.assertEqual(
+                (commands_destination / "taskboard-start.md").read_text(encoding="utf-8"),
+                "start\n",
+            )
+
     def test_prune_stale_preserves_protected_local_state(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)

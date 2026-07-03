@@ -153,7 +153,7 @@ Cross-day cold resume: cold start is the default correctness path. Terminal iden
 9. Set up T0 orchestration loop or role-specific polling/goal-driven loop.
 10. **Silently read your own role reference file** (`references/role-t{0|1|2|3}.md`), including its Boundaries section. Do NOT echo the rules to the user — just internalize them for this session. Do NOT load other roles' reference files.
 11. If you are T1/T2/T3 and `TASKBOARD_TARGET_FILE` is set, read that UTF-8 target file before any TASKBOARD action. If the environment variable is absent, read the standard `.taskboard/targets/taskboard-T{N}.md` file when present. The target file is the T0-managed inbox for this role; it is not task state and does not override the role reference.
-12. Confirm once: "T{N} {role} ready. Run mode: {autonomous/supervised}. Review mode: {full/standard/assisted/manual}. Active tasks: {count}. Stop gates: product/destructive/credential/repeated-failure/scope." For T0, confirm: "T0 orchestrator ready. User goal: {goal}. Managed roles: T1/T2/T3. Stop gates: product/destructive/credential/repeated-failure/scope."
+12. Confirm once: "T{N} {role} ready. Run mode: {autonomous/supervised}. Review mode: {full/standard/assisted/manual}. Active tasks: {count}. Stop gates: product/destructive/credential/repeated-failure/scope." For T0, confirm: "T0 orchestrator ready. User goal: {goal}. Managed roles: T1/T2/T3. Stop gates: product/destructive/credential/repeated-failure/scope. One-command entry: /taskboard-start "<goal>" (or python scripts/taskboard_start.py --goal "<goal>")."
 
 ### Auto-Generated Directory Structure
 

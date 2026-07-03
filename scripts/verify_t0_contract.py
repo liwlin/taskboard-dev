@@ -26,6 +26,11 @@ def require_not_contains(path: str, needle: str) -> None:
 
 def verify_t0_contract() -> None:
     require_contains("SKILL.md", "/taskboard-dev T0    # User-facing Orchestrator")
+    require_contains("SKILL.md", 'One-command entry: /taskboard-start "<goal>"')
+    require_contains("commands/taskboard-start.md", "taskboard_start.py")
+    require_contains("commands/taskboard_start.md", "taskboard_start.py")
+    require_contains("scripts/package.sh", 'cp "$ROOT_DIR/commands/taskboard-start.md"')
+    require_contains("scripts/package.sh", 'cp "$ROOT_DIR/commands/taskboard_start.md"')
     require_contains("SKILL.md", 'python scripts/taskboard_start.py --goal "<user goal>"')
     require_contains("SKILL.md", "--dry-run --iterations 1 --launcher none")
     require_not_contains("SKILL.md", 'python scripts/taskboard_start.py --goal "<user goal>" --auto')
