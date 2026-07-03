@@ -1,4 +1,4 @@
-# TASKBOARD v4.5.37 Templates
+# TASKBOARD v4.5.38 Templates
 
 ## Directory Structure (auto-generated on first run)
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="${VERSION:-v4.5.37}"
+VERSION="${VERSION:-v4.5.38}"
 NAME="taskboard-dev"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIST_DIR="$ROOT_DIR/dist"
@@ -50,10 +50,19 @@ cp "$ROOT_DIR/scripts/sync-local-skill.ps1" "$STAGE_DIR/scripts/sync-local-skill
   if command -v zip >/dev/null 2>&1; then
     rm -f "$NAME-$VERSION.zip"
     zip -qr "$NAME-$VERSION.zip" "$NAME"
-  elif command -v python3 >/dev/null 2>&1 || command -v python >/dev/null 2>&1; then
-    rm -f "$NAME-$VERSION.zip"
-    PYTHON_BIN="$(command -v python3 || command -v python)"
-    "$PYTHON_BIN" - "$NAME" "$NAME-$VERSION.zip" <<'PY'
+  else
+    # The Windows Store python3 alias resolves on PATH but cannot execute;
+    # verify a candidate actually runs before trusting it.
+    PYTHON_BIN=""
+    for candidate in python3 python; do
+      if "$candidate" -c "import zipfile" >/dev/null 2>&1; then
+        PYTHON_BIN="$candidate"
+        break
+      fi
+    done
+    if [[ -n "$PYTHON_BIN" ]]; then
+      rm -f "$NAME-$VERSION.zip"
+      "$PYTHON_BIN" - "$NAME" "$NAME-$VERSION.zip" <<'PY'
 import os
 import sys
 import zipfile
@@ -65,8 +74,9 @@ with zipfile.ZipFile(output_path, "w", compression=zipfile.ZIP_DEFLATED) as arch
             path = os.path.join(root, file_name)
             archive.write(path, path.replace(os.sep, "/"))
 PY
-  else
-    echo "zip and python not found; skipped $NAME-$VERSION.zip" >&2
+    else
+      echo "zip and python not found; skipped $NAME-$VERSION.zip" >&2
+    fi
   fi
 )
 
