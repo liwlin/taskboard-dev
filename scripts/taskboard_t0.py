@@ -655,6 +655,81 @@ def write_default_claude_launch_script(root: Path, session: dict[str, str]) -> P
     return launch_script
 
 
+def t0_supervisor_launch_script_file(target_dir: Path) -> Path:
+    return target_dir / "taskboard-T0-supervisor.launch.ps1"
+
+
+def write_t0_supervisor_launch_script(root: Path, target_dir: Path) -> Path:
+    """Write the resident T0 supervisor script for the terminal backend.
+
+    The supervisor keeps `taskboard_start.py` running so stale or missing
+    workers are recovered by machine instead of by the user. The goal is read
+    from .taskboard/t0/goal.json at runtime; it is deliberately not baked into
+    the script so a restart cannot resurrect a superseded goal.
+    """
+    start_script = powershell_single_quote(str(bundled_script("taskboard_start.py")))
+    script_path = t0_supervisor_launch_script_file(target_dir)
+    fault_json = (
+        '{"kind":"taskboard-launch-fault","role":"T0-supervisor",'
+        '"reason":"supervisor-fast-exit-loop","fast_exits":3}'
+    )
+    body = "\n".join(
+        [
+            "$ErrorActionPreference = 'Stop'",
+            "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8",
+            f"Set-Location -LiteralPath {powershell_single_quote(str(root))}",
+            "# Resident T0 supervisor loop. Exit codes from taskboard_start.py:",
+            "# 0=goal complete, 2=config error, 3=stop gate pending, 4=needs goal, 130=interrupted.",
+            "# Stop gates keep the supervisor resident (recheck every 60s) so it resumes",
+            "# automatically after the user records a decision.",
+            "$supervisorCommand = if ($env:TASKBOARD_SUPERVISOR_CMD) { $env:TASKBOARD_SUPERVISOR_CMD } else { 'python' }",
+            "$restartDelaySeconds = if ($env:TASKBOARD_RESTART_DELAY_SECONDS) { [int]$env:TASKBOARD_RESTART_DELAY_SECONDS } else { 5 }",
+            "$stopGateRecheckSeconds = if ($env:TASKBOARD_STOP_GATE_RECHECK_SECONDS) { [int]$env:TASKBOARD_STOP_GATE_RECHECK_SECONDS } else { 60 }",
+            "$fastExitCount = 0",
+            "while ($true) {",
+            "  $startedAt = Get-Date",
+            f"  & $supervisorCommand {start_script} --root . --checkout-owner-id taskboard-t0-supervisor",
+            "  $code = $LASTEXITCODE",
+            "  if ($code -eq 0 -or $code -eq 2 -or $code -eq 4 -or $code -eq 130) { break }",
+            "  if (Test-Path -LiteralPath '.taskboard\\pause\\T0') { break }",
+            "  if ($code -eq 3) { $fastExitCount = 0; Start-Sleep -Seconds $stopGateRecheckSeconds; continue }",
+            "  $elapsedSeconds = ((Get-Date) - $startedAt).TotalSeconds",
+            "  if ($elapsedSeconds -lt 60) { $fastExitCount += 1 } else { $fastExitCount = 0 }",
+            "  if ($fastExitCount -ge 3) {",
+            "    New-Item -ItemType Directory -Force -Path '.taskboard\\t0' | Out-Null",
+            f"    Set-Content -LiteralPath '.taskboard\\t0\\launch-fault-T0-supervisor.json' -Value {powershell_single_quote(fault_json)}",
+            "    break",
+            "  }",
+            "  Start-Sleep -Seconds $restartDelaySeconds",
+            "}",
+            "",
+        ]
+    )
+    script_path.parent.mkdir(parents=True, exist_ok=True)
+    script_path.write_text(body, encoding="utf-8")
+    return script_path
+
+
+def build_supervisor_launch_command(root: Path, script_path: Path, launcher: str) -> str:
+    root_text = str(root)
+    if launcher == "windows-terminal":
+        return (
+            "wt -w taskboard new-tab "
+            '--title "taskboard-T0-supervisor" '
+            f"-d {powershell_quote(root_text)} "
+            "powershell -NoExit -ExecutionPolicy Bypass "
+            f"-File {powershell_quote(str(script_path))}"
+        )
+    if launcher == "powershell":
+        return (
+            "Start-Process powershell "
+            f"-WorkingDirectory {powershell_quote(root_text)} "
+            "-ArgumentList '-NoExit','-ExecutionPolicy','Bypass','-File',"
+            f"{powershell_single_quote(str(script_path))}"
+        )
+    return ""
+
+
 def launcher_needs_target_files(launcher: str, agent_template: Optional[str]) -> bool:
     return launcher != "none" and bool(agent_template and "{target_file}" in agent_template)
 
@@ -1031,6 +1106,7 @@ def dispatch(
     role, status, task, reason = select_task("T0", root)
     task_name = task.path.name if task is not None else "none"
     completion_audit = None
+    supervisor_launch_command = ""
 
     if role == "T0" and status == "complete" and goal_arg and reason != "goal-complete-sentinel":
         role = "T1"
@@ -1075,6 +1151,13 @@ def dispatch(
         command = f"start managed terminals: /taskboard-dev T1, /taskboard-dev T2, /taskboard-dev T3"
         launch_commands = build_launch_commands(root, sessions, launcher, agent_template)
         subagent_prompts = []
+        if (
+            launcher in {"windows-terminal", "powershell"}
+            and target_dir is not None
+            and launcher_needs_target_files(launcher, agent_template)
+        ):
+            supervisor_script = write_t0_supervisor_launch_script(root, target_dir)
+            supervisor_launch_command = build_supervisor_launch_command(root, supervisor_script, launcher)
     elif selected_mode == "inline" and state == "dispatch":
         command = "inline compatibility fallback: execute one role at a time after an explicit boundary reset"
         launch_commands = []
@@ -1103,6 +1186,7 @@ def dispatch(
         "managed_sessions": sessions,
         "subagent_prompts": subagent_prompts,
         "launch_commands": launch_commands,
+        "supervisor_launch_command": supervisor_launch_command,
         "session_manifest": session_manifest,
         "completion_audit": completion_audit,
     }

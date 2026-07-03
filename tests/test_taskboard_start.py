@@ -16,7 +16,7 @@ import taskboard_start as start_module  # noqa: E402
 
 
 class TaskboardStartTest(unittest.TestCase):
-    def run_start(self, root: Path, *args: str) -> list[dict]:
+    def run_start(self, root: Path, *args: str, expected_code: int = 0) -> list[dict]:
         result = subprocess.run(
             [sys.executable, str(SCRIPT), "--root", str(root), "--format", "json", *args],
             cwd=ROOT,
@@ -25,7 +25,7 @@ class TaskboardStartTest(unittest.TestCase):
             stderr=subprocess.STDOUT,
             check=False,
         )
-        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(result.returncode, expected_code, result.stdout)
         return json.loads(result.stdout)
 
     def test_starter_uses_file_backed_t0_defaults_without_executing(self):
@@ -348,7 +348,7 @@ class TaskboardStartTest(unittest.TestCase):
             root = Path(tmp)
             (root / "docs" / "taskboard").mkdir(parents=True)
 
-            output = self.run_start(root, "--auto", "--launcher", "none")
+            output = self.run_start(root, "--auto", "--launcher", "none", expected_code=4)
 
         self.assertEqual(len(output), 1)
         self.assertEqual(output[0]["state"], "needs-goal")
@@ -501,7 +501,7 @@ class TaskboardStartTest(unittest.TestCase):
                         ]
                     )
 
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 3)
         self.assertFalse(captured["stop_on_stop_gate"])
 
     def test_starter_forwards_fallback_launchers_to_t0_loop(self):

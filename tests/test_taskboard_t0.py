@@ -550,6 +550,111 @@ class TaskboardT0Test(unittest.TestCase):
         self.assertEqual(runs, 1)
         self.assertFalse(fault_exists)
 
+    def test_terminal_dispatch_writes_resident_supervisor_launch_script(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "docs" / "taskboard").mkdir(parents=True)
+
+            output = self.run_t0(
+                root,
+                "--goal",
+                "Ship demo",
+                "--launcher",
+                "windows-terminal",
+            )
+            script = root / ".taskboard" / "targets" / "taskboard-T0-supervisor.launch.ps1"
+            script_text = script.read_text(encoding="utf-8") if script.exists() else ""
+
+        self.assertEqual(len(output["launch_commands"]), 3)
+        self.assertIn("taskboard-T0-supervisor.launch.ps1", output["supervisor_launch_command"])
+        self.assertIn('--title "taskboard-T0-supervisor"', output["supervisor_launch_command"])
+        self.assertIn("taskboard_start.py", script_text)
+        self.assertIn("--checkout-owner-id taskboard-t0-supervisor", script_text)
+        self.assertIn("while ($true) {", script_text)
+        self.assertIn("if ($code -eq 0 -or $code -eq 2 -or $code -eq 4 -or $code -eq 130) { break }", script_text)
+        self.assertIn("if ($code -eq 3) { $fastExitCount = 0; Start-Sleep -Seconds $stopGateRecheckSeconds; continue }", script_text)
+        self.assertIn(".taskboard\\pause\\T0", script_text)
+        self.assertIn("launch-fault-T0-supervisor.json", script_text)
+        self.assertNotIn("python scripts/", script_text)
+        self.assertNotIn("Ship demo", script_text)
+
+    def test_subagent_dispatch_has_no_supervisor_launch_command(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "docs" / "taskboard").mkdir(parents=True)
+
+            output = self.run_t0(
+                root,
+                "--goal",
+                "Fix the README typo",
+                "--launcher",
+                "windows-terminal",
+            )
+
+        self.assertEqual(output["mode"], "subagent")
+        self.assertEqual(output["supervisor_launch_command"], "")
+
+    def run_supervisor_script(self, root: Path, stub_lines: str, extra_env=None):
+        (root / "docs" / "taskboard").mkdir(parents=True, exist_ok=True)
+        self.run_t0(root, "--goal", "Ship demo", "--launcher", "windows-terminal")
+        stub = root / "stub-supervisor.cmd"
+        stub.write_text(stub_lines, encoding="ascii")
+        env = dict(os.environ)
+        env["TASKBOARD_SUPERVISOR_CMD"] = str(stub)
+        env["TASKBOARD_RESTART_DELAY_SECONDS"] = "0"
+        env["TASKBOARD_STOP_GATE_RECHECK_SECONDS"] = "0"
+        if extra_env:
+            env.update(extra_env)
+        script = root / ".taskboard" / "targets" / "taskboard-T0-supervisor.launch.ps1"
+        return subprocess.run(
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)],
+            cwd=root,
+            env=env,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            check=False,
+            timeout=180,
+        )
+
+    def supervisor_run_count(self, root: Path) -> int:
+        log = root / "supervisor-runs.log"
+        if not log.exists():
+            return 0
+        return len([line for line in log.read_text(encoding="ascii").splitlines() if line.strip()])
+
+    @unittest.skipUnless(os.name == "nt", "supervisor loop runtime test requires Windows PowerShell")
+    def test_supervisor_script_runtime_stays_resident_across_stop_gate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            stub = (
+                "@if exist sup-flag (echo sup-run>> supervisor-runs.log & exit /b 0) "
+                "else (echo x> sup-flag & echo sup-run>> supervisor-runs.log & exit /b 3)\r\n"
+            )
+
+            result = self.run_supervisor_script(root, stub)
+            runs = self.supervisor_run_count(root)
+            fault_exists = (root / ".taskboard" / "t0" / "launch-fault-T0-supervisor.json").exists()
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(runs, 2)
+        self.assertFalse(fault_exists)
+
+    @unittest.skipUnless(os.name == "nt", "supervisor loop runtime test requires Windows PowerShell")
+    def test_supervisor_script_runtime_stops_after_repeated_crashes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            stub = "@echo sup-run>> supervisor-runs.log\r\n@exit /b 7\r\n"
+
+            result = self.run_supervisor_script(root, stub)
+            runs = self.supervisor_run_count(root)
+            fault_path = root / ".taskboard" / "t0" / "launch-fault-T0-supervisor.json"
+            fault_text = fault_path.read_text(encoding="utf-8") if fault_path.exists() else ""
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(runs, 3)
+        self.assertIn("supervisor-fast-exit-loop", fault_text)
+
     def test_agent_template_can_reference_role_target_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -26,6 +26,14 @@ STARTER_AUTO_BOUNDARY = (
     "launch or recover T1/T2/T3 when needed, and keep T0 out of worker tasks."
 )
 
+# Distinct exit codes let a supervising restart wrapper decide between
+# "done" (0), "user decision pending" (3), and "nothing to do without a goal" (4)
+# without parsing JSON. Config errors keep 2 and Ctrl-C keeps 130.
+TERMINAL_STATE_EXIT_CODES = {
+    "stop-gate": 3,
+    "needs-goal": 4,
+}
+
 
 def annotate_starter_mode(results: list[dict[str, object]], auto_mode: bool) -> list[dict[str, object]]:
     metadata = starter_metadata(auto_mode)
@@ -445,7 +453,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(json.dumps(results, ensure_ascii=False, sort_keys=True))
     else:
         print(format_text(results))
-    return 0
+    final_state = str(results[-1].get("state") or "") if results else ""
+    return TERMINAL_STATE_EXIT_CODES.get(final_state, 0)
 
 
 if __name__ == "__main__":

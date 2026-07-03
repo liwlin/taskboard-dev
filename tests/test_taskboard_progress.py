@@ -38,7 +38,7 @@ class TaskboardProgressTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout)
         return result.stdout
 
-    def run_json(self, script: Path, root: Path, *args: str):
+    def run_json(self, script: Path, root: Path, *args: str, expected_code: int = 0):
         result = subprocess.run(
             [sys.executable, str(script), "--root", str(root), "--format", "json", *args],
             cwd=ROOT,
@@ -47,7 +47,7 @@ class TaskboardProgressTest(unittest.TestCase):
             stderr=subprocess.STDOUT,
             check=False,
         )
-        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(result.returncode, expected_code, result.stdout)
         return json.loads(result.stdout)
 
     def test_progress_summarizes_latest_t0_snapshot_for_user(self):
@@ -568,6 +568,7 @@ class TaskboardProgressTest(unittest.TestCase):
                 "--no-state-file",
                 "--launcher",
                 "none",
+                expected_code=4,
             )
             progress = self.run_json(PROGRESS_SCRIPT, root)
             text = self.run_text(PROGRESS_SCRIPT, root)
