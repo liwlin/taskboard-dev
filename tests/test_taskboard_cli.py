@@ -157,6 +157,79 @@ class TaskboardCliTest(unittest.TestCase):
         self.assertEqual(payload["action"], "idle-recheck")
         self.assertFalse(payload["should_exit"])
 
+    def write_session_heartbeat(self, root: Path, role: str, pid: int, last_seen: float) -> Path:
+        sessions = root / ".taskboard" / "sessions"
+        sessions.mkdir(parents=True, exist_ok=True)
+        path = sessions / f"taskboard-{role}.json"
+        path.write_text(
+            json.dumps({"role": role, "status": "launched", "pid": pid, "last_seen": last_seen}),
+            encoding="utf-8",
+        )
+        return path
+
+    def backdate(self, path: Path, seconds: int) -> None:
+        old = time.time() - seconds
+        os.utime(path, (old, old))
+
+    def test_recover_refuses_relaunch_while_worker_shows_fresh_activity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "docs" / "taskboard").mkdir(parents=True)
+            self.run_cli(root, "alive", "T1")
+
+            _, stdout = self.run_cli(root, "recover", "T1")
+            payload = json.loads(stdout)
+
+        self.assertEqual(payload["kind"], "taskboard-recover")
+        self.assertEqual(payload["state"], "active")
+        self.assertEqual(payload["action"], "reissue-target")
+        self.assertFalse(payload["relaunch_allowed"])
+        self.assertIn("alive-marker", payload["fresh_signals"])
+        self.assertIn("never kills a process", payload["boundary"])
+
+    def test_recover_classifies_absent_process_as_exited_not_identity_mismatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "docs" / "taskboard").mkdir(parents=True)
+            dead = subprocess.Popen([sys.executable, "-c", "pass"])
+            dead.wait()
+            self.write_session_heartbeat(root, "T1", dead.pid, time.time() - 3600)
+
+            _, stdout = self.run_cli(root, "recover", "T1")
+            payload = json.loads(stdout)
+
+        self.assertEqual(payload["state"], "exited")
+        self.assertEqual(payload["action"], "relaunch")
+        self.assertTrue(payload["relaunch_allowed"])
+        self.assertEqual(payload["evidence"]["pid_state"], "exited")
+
+    def test_recover_waits_when_signals_stale_but_process_still_running(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "docs" / "taskboard").mkdir(parents=True)
+            self.write_session_heartbeat(root, "T1", os.getpid(), time.time() - 3600)
+
+            _, stdout = self.run_cli(root, "recover", "T1")
+            payload = json.loads(stdout)
+
+        self.assertEqual(payload["state"], "stale-but-running")
+        self.assertEqual(payload["action"], "wait-then-recheck")
+        self.assertFalse(payload["relaunch_allowed"])
+        self.assertEqual(payload["recheck_after_seconds"], 30)
+
+    def test_recover_allows_relaunch_when_worker_left_no_signals(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "docs" / "taskboard").mkdir(parents=True)
+
+            _, stdout = self.run_cli(root, "recover", "T2")
+            payload = json.loads(stdout)
+
+        self.assertEqual(payload["state"], "stale")
+        self.assertEqual(payload["action"], "relaunch")
+        self.assertTrue(payload["relaunch_allowed"])
+        self.assertEqual(payload["evidence"]["pid_state"], "unknown")
+
     def test_launch_probe_recommends_subagent_when_agent_spawn_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -22,6 +22,23 @@ T2_CODE_REVIEW = ROLE_PRIORITY["T0"][1][1]
 
 
 class TaskboardLoopTest(unittest.TestCase):
+    def test_process_is_alive_probe_does_not_kill_the_probed_process(self):
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+        try:
+            self.assertTrue(loop_module.process_is_alive(child.pid))
+            time.sleep(0.2)
+            # The probe must be read-only. os.kill(pid, 0) on Windows calls
+            # TerminateProcess, so a regression here kills the probed process.
+            self.assertIsNone(child.poll())
+        finally:
+            child.kill()
+            child.wait()
+
+    def test_process_is_alive_detects_exited_process(self):
+        child = subprocess.Popen([sys.executable, "-c", "pass"])
+        child.wait()
+        self.assertFalse(loop_module.process_is_alive(child.pid))
+
     def run_loop(self, root: Path, *args: str) -> list[dict]:
         result = subprocess.run(
             [sys.executable, str(SCRIPT), "--root", str(root), "--format", "json", *args],

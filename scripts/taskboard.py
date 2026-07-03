@@ -16,9 +16,10 @@ from typing import Optional
 
 from taskboard_completion import report_completion
 from taskboard_decide import record_decision
-from taskboard_health import report_health
-from taskboard_loop import build_launch_probe, validate_agent_preflight
-from taskboard_next import ROLE_PRIORITY, STATUS_RE, has_goal_complete_sentinel, select_task
+from taskboard_health import classify_liveness, report_health
+from taskboard_loop import build_launch_probe, process_is_alive, validate_agent_preflight
+from taskboard_next import ROLE_PRIORITY, STATUS_RE, discover_tasks, has_goal_complete_sentinel, select_task
+from taskboard_sessions import read_session
 from taskboard_stopgates import report_stop_gates
 from taskboard_subagents import (
     subagent_ack_payload,
@@ -146,6 +147,87 @@ def cycle_payload(root: Path, role: str, sleep_seconds: int, gate: bool = False)
         # means the goal-complete sentinel is present and this role queue is empty.
         payload["_exit_code"] = 10
     return payload
+
+
+def recover_payload(root: Path, role: str, stale_minutes: int) -> dict[str, object]:
+    """Guarded worker recovery verdict. Never kills a process.
+
+    Encodes the pre-recovery checks that were previously prose in role-t0.md:
+    any fresh activity signal refuses recovery; an absent process is classified
+    as exited (never as an identity mismatch); a stale-but-running worker gets a
+    wait-and-recheck window before relaunch is allowed.
+    """
+    normalized_role = role.upper()
+    if normalized_role not in {"T1", "T2", "T3"}:
+        raise ValueError(f"invalid worker role: {role}")
+    if stale_minutes < 0:
+        raise ValueError("--stale-minutes must be >= 0")
+    now = time.time()
+    stale_seconds = stale_minutes * 60
+
+    alive = classify_liveness(root, normalized_role, stale_minutes, now)
+    session = read_session(root, normalized_role) or {}
+    try:
+        last_seen = float(session.get("last_seen", 0) or 0)
+    except (TypeError, ValueError):
+        last_seen = 0
+    heartbeat_age_seconds = int(max(0, now - last_seen)) if last_seen else None
+    pid = session.get("pid")
+
+    task_age_seconds = None
+    for task in discover_tasks(root):
+        if task.role != normalized_role:
+            continue
+        age = int(max(0, now - task.path.stat().st_mtime))
+        task_age_seconds = age if task_age_seconds is None else min(task_age_seconds, age)
+
+    fresh_signals = []
+    if alive.get("state") == "alive":
+        fresh_signals.append("alive-marker")
+    if heartbeat_age_seconds is not None and heartbeat_age_seconds < stale_seconds:
+        fresh_signals.append("session-heartbeat")
+    if task_age_seconds is not None and task_age_seconds < stale_seconds:
+        fresh_signals.append("task-mtime")
+
+    pid_state = "unknown"
+    if pid is not None:
+        pid_state = "running" if process_is_alive(pid) else "exited"
+
+    if fresh_signals:
+        state = "active"
+        action = "reissue-target"
+    elif pid_state == "running":
+        state = "stale-but-running"
+        action = "wait-then-recheck"
+    else:
+        state = "exited" if pid_state == "exited" else "stale"
+        action = "relaunch"
+
+    launch_script = root / ".taskboard" / "targets" / f"taskboard-{normalized_role}.launch.ps1"
+    return {
+        "kind": "taskboard-recover",
+        "role": normalized_role,
+        "state": state,
+        "action": action,
+        "relaunch_allowed": action == "relaunch",
+        "fresh_signals": fresh_signals,
+        "evidence": {
+            "alive_state": alive.get("state"),
+            "alive_age_minutes": alive.get("age_minutes"),
+            "heartbeat_age_seconds": heartbeat_age_seconds,
+            "task_age_seconds": task_age_seconds,
+            "pid": pid,
+            "pid_state": pid_state,
+        },
+        "stale_minutes": stale_minutes,
+        "recheck_after_seconds": 30 if action == "wait-then-recheck" else 0,
+        "launch_script": str(launch_script) if launch_script.exists() else "",
+        "boundary": (
+            "taskboard recover never kills a process: an absent process is state=exited, "
+            "not an identity mismatch; recovery means relaunching the worker terminal. "
+            "Hand-written Stop-Process/taskkill/Win32_Process matching is a red flag."
+        ),
+    }
 
 
 def launch_probe_payload(
@@ -397,6 +479,13 @@ def build_parser() -> ArgumentParser:
         help="Exit with code 10 when the goal-complete sentinel is present and this role queue is empty",
     )
 
+    recover_parser = subparsers.add_parser(
+        "recover",
+        help="Guarded worker recovery verdict: refuse when active, classify exited pids, never kill",
+    )
+    recover_parser.add_argument("role", choices=("T1", "T2", "T3"))
+    recover_parser.add_argument("--stale-minutes", type=int, default=10)
+
     launch_probe_parser = subparsers.add_parser("launch-probe", help="Probe T0 worker backend readiness")
     launch_probe_parser.add_argument("--launcher", default="windows-terminal")
     launch_probe_parser.add_argument("--agent-template", default=DEFAULT_AGENT_TEMPLATE)
@@ -477,6 +566,8 @@ def run(args) -> dict[str, object]:
         return alive_payload(root, args.role)
     if args.command == "cycle":
         return cycle_payload(root, args.role, args.sleep_seconds, args.gate)
+    if args.command == "recover":
+        return recover_payload(root, args.role, args.stale_minutes)
     if args.command == "launch-probe":
         return launch_probe_payload(
             root,

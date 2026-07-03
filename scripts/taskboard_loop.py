@@ -105,6 +105,30 @@ def choose_native_receipt(
     return load_native_receipt_json(raw_json, label) or load_native_receipt_file(file_path, label)
 
 
+def _windows_process_is_alive(pid: int) -> bool:
+    # os.kill(pid, 0) must never be used here: on Windows any signal other than
+    # CTRL_C_EVENT/CTRL_BREAK_EVENT calls TerminateProcess, so "probing" would
+    # kill the probed process. Use a read-only OpenProcess query instead.
+    import ctypes
+
+    PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+    STILL_ACTIVE = 259
+    ERROR_ACCESS_DENIED = 5
+    kernel32 = ctypes.windll.kernel32
+    handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not handle:
+        # Access denied means the process exists but is owned elsewhere; treat
+        # it as alive (conservative). Anything else means no such process.
+        return kernel32.GetLastError() == ERROR_ACCESS_DENIED
+    try:
+        exit_code = ctypes.c_ulong()
+        if not kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+            return True
+        return exit_code.value == STILL_ACTIVE
+    finally:
+        kernel32.CloseHandle(handle)
+
+
 def process_is_alive(pid: object) -> bool:
     try:
         normalized = int(pid)
@@ -114,6 +138,8 @@ def process_is_alive(pid: object) -> bool:
         return True
     if normalized == os.getpid():
         return True
+    if os.name == "nt":
+        return _windows_process_is_alive(normalized)
     try:
         os.kill(normalized, 0)
     except ProcessLookupError:
