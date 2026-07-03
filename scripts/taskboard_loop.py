@@ -1857,6 +1857,7 @@ def run_loop(
     native_spawn_result: Optional[dict[str, object]] = None,
     native_result_receipt: Optional[dict[str, object]] = None,
     backend_mode: str = "auto",
+    progress: bool = False,
 ) -> list[dict[str, object]]:
     if interval_seconds < 0:
         raise ValueError("--interval-seconds must be >= 0")
@@ -1935,6 +1936,9 @@ def run_loop(
             write_state_snapshot(state_file, root, effective_goal, results, stop_on_complete)
         if event_log_file is not None:
             append_event_log(event_log_file, root, effective_goal, count, payload)
+        write_status_file(root, effective_goal, count, payload)
+        if progress:
+            print(build_status_line(count, payload), file=sys.stderr, flush=True)
         if payload["dispatch"].get("state") == "needs-goal":
             break
         if stop_on_stop_gate and payload.get("state") == "stop-gate":
@@ -1945,6 +1949,65 @@ def run_loop(
             break
         time.sleep(interval_seconds)
     return results
+
+
+def summarize_worker_states(payload: dict[str, object]) -> str:
+    session_probe = payload.get("session_probe")
+    sessions = session_probe.get("sessions", {}) if isinstance(session_probe, dict) else {}
+    parts = []
+    for role in ("T1", "T2", "T3"):
+        item = sessions.get(role, {}) if isinstance(sessions, dict) else {}
+        state = str(item.get("state") or "unknown") if isinstance(item, dict) else "unknown"
+        age = item.get("age_seconds") if isinstance(item, dict) else None
+        parts.append(f"{role}={state}({age}s)" if isinstance(age, (int, float)) else f"{role}={state}")
+    return " ".join(parts)
+
+
+def build_status_line(iteration: int, payload: dict[str, object]) -> str:
+    dispatch = payload.get("dispatch")
+    dispatch = dispatch if isinstance(dispatch, dict) else {}
+    queue = payload.get("queue_health")
+    queue = queue if isinstance(queue, dict) else {}
+    stalled = queue.get("stalled_tasks", [])
+    stalled_count = len(stalled) if isinstance(stalled, list) else 0
+    executed = payload.get("executed_commands", [])
+    executed_count = len(executed) if isinstance(executed, list) else 0
+    return (
+        f"[T0 {time.strftime('%H:%M:%S')} #{iteration}] "
+        f"state={payload.get('state')} "
+        f"next={dispatch.get('next_role')}:{dispatch.get('task')} "
+        f"active={queue.get('active_count')} stalled={stalled_count} "
+        f"workers[{summarize_worker_states(payload)}] "
+        f"launched={executed_count}"
+    )
+
+
+def default_status_file(root: Path) -> Path:
+    return root / ".taskboard" / "t0" / "STATUS.md"
+
+
+def write_status_file(root: Path, goal: str, iteration: int, payload: dict[str, object]) -> Path:
+    """Overwrite the human status view. This is a generated T0 lens, not task state."""
+    dispatch = payload.get("dispatch")
+    dispatch = dispatch if isinstance(dispatch, dict) else {}
+    queue = payload.get("queue_health")
+    queue = queue if isinstance(queue, dict) else {}
+    stalled = queue.get("stalled_tasks", [])
+    stalled_count = len(stalled) if isinstance(stalled, list) else 0
+    user_action = str(payload.get("user_action") or "none")
+    path = default_status_file(root)
+    body = (
+        "# T0 STATUS (generated view; TASKBOARD filenames stay the only task state)\n\n"
+        f"- Updated: {time.strftime('%Y-%m-%d %H:%M:%S')} (iteration {iteration})\n"
+        f"- Goal: {goal}\n"
+        f"- State: {payload.get('state')} | next: {dispatch.get('next_role')}:{dispatch.get('task')}\n"
+        f"- Queues: active={queue.get('active_count')} stalled={stalled_count}\n"
+        f"- Workers: {summarize_worker_states(payload)}\n"
+        f"- User action: {user_action}\n"
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(body, encoding="utf-8")
+    return path
 
 
 def format_text(results: list[dict[str, object]]) -> str:

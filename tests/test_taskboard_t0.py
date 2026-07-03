@@ -570,6 +570,7 @@ class TaskboardT0Test(unittest.TestCase):
         self.assertIn("taskboard-T0-supervisor.launch.ps1", output["supervisor_launch_command"])
         self.assertIn('--title "taskboard-T0-supervisor"', output["supervisor_launch_command"])
         self.assertIn("taskboard_start.py", script_text)
+        self.assertIn("--progress", script_text)
         self.assertIn("--checkout-owner-id taskboard-t0-supervisor", script_text)
         self.assertIn("while ($true) {", script_text)
         self.assertIn("if ($code -eq 0 -or $code -eq 2 -or $code -eq 4 -or $code -eq 130) { break }", script_text)

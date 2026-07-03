@@ -688,7 +688,7 @@ def write_t0_supervisor_launch_script(root: Path, target_dir: Path) -> Path:
             "$fastExitCount = 0",
             "while ($true) {",
             "  $startedAt = Get-Date",
-            f"  & $supervisorCommand {start_script} --root . --checkout-owner-id taskboard-t0-supervisor",
+            f"  & $supervisorCommand {start_script} --root . --progress --checkout-owner-id taskboard-t0-supervisor",
             "  $code = $LASTEXITCODE",
             "  if ($code -eq 0 -or $code -eq 2 -or $code -eq 4 -or $code -eq 130) { break }",
             "  if (Test-Path -LiteralPath '.taskboard\\pause\\T0') { break }",

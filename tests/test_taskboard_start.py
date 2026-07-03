@@ -76,6 +76,55 @@ class TaskboardStartTest(unittest.TestCase):
         self.assertEqual(events[0]["kind"], "taskboard-t0-supervisor-event")
         self.assertEqual(events[0]["goal"], "Ship demo")
 
+    def test_starter_writes_human_status_file_each_iteration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "docs" / "taskboard").mkdir(parents=True)
+
+            self.run_start(root, "--goal", "Ship demo", "--dry-run", "--iterations", "1")
+            status = root / ".taskboard" / "t0" / "STATUS.md"
+            status_text = status.read_text(encoding="utf-8") if status.exists() else ""
+
+        self.assertIn("# T0 STATUS", status_text)
+        self.assertIn("TASKBOARD filenames stay the only task state", status_text)
+        self.assertIn("Goal: Ship demo", status_text)
+        self.assertIn("- State:", status_text)
+        self.assertIn("- Workers: T1=", status_text)
+        self.assertLessEqual(len(status_text.splitlines()), 10)
+
+    def test_starter_progress_flag_prints_status_line_to_stderr(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "docs" / "taskboard").mkdir(parents=True)
+
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    "--root",
+                    str(root),
+                    "--format",
+                    "json",
+                    "--goal",
+                    "Ship demo",
+                    "--dry-run",
+                    "--iterations",
+                    "1",
+                    "--progress",
+                ],
+                cwd=ROOT,
+                encoding="utf-8",
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                check=False,
+            )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        json.loads(result.stdout)
+        self.assertIn("[T0 ", result.stderr)
+        self.assertIn("state=", result.stderr)
+        self.assertIn("workers[T1=", result.stderr)
+
     def test_starter_default_backend_uses_subagents_for_simple_goal(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

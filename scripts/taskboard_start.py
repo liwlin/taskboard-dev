@@ -282,6 +282,11 @@ def main(argv: Optional[list[str]] = None) -> int:
         action="store_true",
         help="Report T0 orchestration without executing managed-role launches or running indefinitely.",
     )
+    parser.add_argument(
+        "--progress",
+        action="store_true",
+        help="Print one human-readable status line to stderr after each supervisor iteration.",
+    )
     parser.add_argument("--stale-minutes", type=int, default=30)
     parser.add_argument("--stale-seconds", type=int, default=300)
     parser.add_argument("--assignment-lease-seconds", type=int, default=300)
@@ -379,6 +384,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             args.checkout_owner_id,
             args.checkout_owner_lease_seconds,
             backend_mode=args.backend,
+            progress=args.progress,
         )
         results = annotate_starter_mode(results, auto_mode)
         if state_file is not None and results:
