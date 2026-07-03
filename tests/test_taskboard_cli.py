@@ -130,6 +130,33 @@ class TaskboardCliTest(unittest.TestCase):
         self.assertIn("taskboard.py --root . cycle T3 --sleep-seconds 120", payload["next_cycle_command"])
         self.assertIn("empty queue is not completion", payload["boundary"])
 
+    def test_cycle_gate_exits_10_when_goal_complete_and_queue_empty(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "docs" / "taskboard").mkdir(parents=True)
+            (root / "docs" / "STATE.md").write_text(
+                "# STATE\n\n**Goal Complete**: yes\n", encoding="utf-8"
+            )
+
+            code, stdout = self.run_cli(root, "cycle", "T3", "--gate", ok=False)
+            payload = json.loads(stdout)
+
+        self.assertEqual(code, 10)
+        self.assertEqual(payload["action"], "exit-goal-complete")
+        self.assertTrue(payload["should_exit"])
+
+    def test_cycle_gate_exits_0_when_queue_is_only_idle(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "docs" / "taskboard").mkdir(parents=True)
+
+            code, stdout = self.run_cli(root, "cycle", "T3", "--gate")
+            payload = json.loads(stdout)
+
+        self.assertEqual(code, 0)
+        self.assertEqual(payload["action"], "idle-recheck")
+        self.assertFalse(payload["should_exit"])
+
     def test_launch_probe_recommends_subagent_when_agent_spawn_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

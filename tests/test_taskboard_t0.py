@@ -1,5 +1,6 @@
 from pathlib import Path
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -420,9 +421,10 @@ class TaskboardT0Test(unittest.TestCase):
         self.assertNotIn("python scripts/taskboard.py", t1_launch_text)
         self.assertLess(
             t1_launch_text.index("--root . alive T1"),
-            t1_launch_text.index("& claude --name 'taskboard-T1' --dangerously-skip-permissions $prompt"),
+            t1_launch_text.index("& $agentCommand --name 'taskboard-T1' --dangerously-skip-permissions $prompt"),
         )
-        self.assertIn("& claude --name 'taskboard-T1' --dangerously-skip-permissions $prompt", t1_launch_text)
+        self.assertIn("& $agentCommand --name 'taskboard-T1' --dangerously-skip-permissions $prompt", t1_launch_text)
+        self.assertIn("{ $env:TASKBOARD_AGENT_CMD } else { 'claude' }", t1_launch_text)
         self.assertNotIn("Ship demo", t1_launch_text)
 
     def test_default_claude_launch_script_starts_worker_in_client_loop(self):
@@ -454,6 +456,99 @@ class TaskboardT0Test(unittest.TestCase):
             self.assertIn("--root . heartbeat", text)
             self.assertIn("CLAUDE_CODE_GIT_BASH_PATH", text)
             self.assertIn("--dangerously-skip-permissions", text)
+            # Supervised restart loop: agent restarts until a machine-decidable gate fires.
+            self.assertIn("while ($true) {", text)
+            self.assertIn(f"cycle {role} --gate", text)
+            self.assertIn("if ($LASTEXITCODE -eq 10) { break }", text)
+            self.assertIn(f".taskboard\\pause\\{role}", text)
+            self.assertIn(f"launch-fault-{role}.json", text)
+            self.assertIn("$fastExitCount -ge 3", text)
+            # The restart gate runs after the agent exits, and alive refresh is inside the loop.
+            self.assertLess(
+                text.index("& $agentCommand --name"),
+                text.index(f"cycle {role} --gate"),
+            )
+            self.assertLess(text.index("while ($true) {"), text.index(f"--root . alive {role}"))
+
+    def prepare_launch_runtime(self, root: Path) -> Path:
+        """Generate launch scripts and a stub agent; return the T1 launch script path."""
+        (root / "docs" / "taskboard").mkdir(parents=True, exist_ok=True)
+        self.run_t0(root, "--goal", "Ship demo", "--launcher", "windows-terminal")
+        stub = root / "stub-agent.cmd"
+        stub.write_text("@echo agent-run>> agent-runs.log\r\n@exit /b 0\r\n", encoding="ascii")
+        return root / ".taskboard" / "targets" / "taskboard-T1.launch.ps1"
+
+    def run_launch_script(self, root: Path, script: Path) -> "subprocess.CompletedProcess[str]":
+        env = dict(os.environ)
+        env["TASKBOARD_AGENT_CMD"] = str(root / "stub-agent.cmd")
+        env["TASKBOARD_RESTART_DELAY_SECONDS"] = "0"
+        return subprocess.run(
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)],
+            cwd=root,
+            env=env,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            check=False,
+            timeout=180,
+        )
+
+    def agent_run_count(self, root: Path) -> int:
+        log = root / "agent-runs.log"
+        if not log.exists():
+            return 0
+        return len([line for line in log.read_text(encoding="ascii").splitlines() if line.strip()])
+
+    @unittest.skipUnless(os.name == "nt", "supervised launch loop runtime test requires Windows PowerShell")
+    def test_launch_script_runtime_exits_once_goal_complete_gate_fires(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            script = self.prepare_launch_runtime(root)
+            (root / "docs" / "STATE.md").write_text(
+                "# STATE\n\n**Goal Complete**: yes\n", encoding="utf-8"
+            )
+
+            result = self.run_launch_script(root, script)
+            runs = self.agent_run_count(root)
+            alive_exists = (root / ".taskboard" / "alive" / "T1").exists()
+            fault_exists = (root / ".taskboard" / "t0" / "launch-fault-T1.json").exists()
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(runs, 1)
+        self.assertTrue(alive_exists)
+        self.assertFalse(fault_exists)
+
+    @unittest.skipUnless(os.name == "nt", "supervised launch loop runtime test requires Windows PowerShell")
+    def test_launch_script_runtime_restarts_agent_then_stops_at_fast_exit_cap(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            script = self.prepare_launch_runtime(root)
+
+            result = self.run_launch_script(root, script)
+            runs = self.agent_run_count(root)
+            fault_path = root / ".taskboard" / "t0" / "launch-fault-T1.json"
+            fault_text = fault_path.read_text(encoding="utf-8") if fault_path.exists() else ""
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(runs, 3)
+        self.assertIn("agent-fast-exit-loop", fault_text)
+
+    @unittest.skipUnless(os.name == "nt", "supervised launch loop runtime test requires Windows PowerShell")
+    def test_launch_script_runtime_stops_on_user_pause_marker(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            script = self.prepare_launch_runtime(root)
+            pause = root / ".taskboard" / "pause" / "T1"
+            pause.parent.mkdir(parents=True)
+            pause.touch()
+
+            result = self.run_launch_script(root, script)
+            runs = self.agent_run_count(root)
+            fault_exists = (root / ".taskboard" / "t0" / "launch-fault-T1.json").exists()
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(runs, 1)
+        self.assertFalse(fault_exists)
 
     def test_agent_template_can_reference_role_target_file(self):
         with tempfile.TemporaryDirectory() as tmp:

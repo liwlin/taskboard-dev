@@ -602,8 +602,14 @@ def write_default_claude_launch_script(root: Path, session: dict[str, str]) -> P
         )
     prompt = default_claude_pointer_prompt(session)
     role = str(session.get("role") or "").upper()
+    title = powershell_single_quote(str(session.get("title") or "taskboard-worker"))
     taskboard_script = powershell_single_quote(str(bundled_script("taskboard.py")))
     sessions_script = powershell_single_quote(str(bundled_script("taskboard_sessions.py")))
+    pause_file = powershell_single_quote(f".taskboard\\pause\\{role}")
+    fault_file = powershell_single_quote(f".taskboard\\t0\\launch-fault-{role}.json")
+    fault_json = (
+        '{"kind":"taskboard-launch-fault","role":"' + role + '","reason":"agent-fast-exit-loop","fast_exits":3}'
+    )
     body = "\n".join(
         [
             "$ErrorActionPreference = 'Stop'",
@@ -614,12 +620,33 @@ def write_default_claude_launch_script(root: Path, session: dict[str, str]) -> P
             "foreach ($candidate in $gitBashCandidates) { if (Test-Path -LiteralPath $candidate) { $env:CLAUDE_CODE_GIT_BASH_PATH = $candidate; break } }",
             f"$env:TASKBOARD_TARGET_FILE = {powershell_single_quote(str(target_file))}",
             "# Worker loop must read the UTF-8 target file from TASKBOARD_TARGET_FILE before role work.",
-            f"& python {taskboard_script} --root . alive {role} | Out-Null",
-            f"& python {sessions_script} --root . heartbeat --role {role} --status launched | Out-Null",
-            "$prompt = @'",
+            "# Supervised worker loop: the agent is restarted after every exit until a",
+            "# machine-decidable gate fires (goal-complete sentinel, user pause marker,",
+            "# or repeated fast exits). Cancelling /loop or crashing costs one restart",
+            "# cycle instead of permanently killing the worker terminal.",
+            "$agentCommand = if ($env:TASKBOARD_AGENT_CMD) { $env:TASKBOARD_AGENT_CMD } else { 'claude' }",
+            "$restartDelaySeconds = if ($env:TASKBOARD_RESTART_DELAY_SECONDS) { [int]$env:TASKBOARD_RESTART_DELAY_SECONDS } else { 5 }",
+            "$fastExitCount = 0",
+            "while ($true) {",
+            f"  & python {taskboard_script} --root . alive {role} | Out-Null",
+            f"  & python {sessions_script} --root . heartbeat --role {role} --status launched | Out-Null",
+            "  $startedAt = Get-Date",
+            "  $prompt = @'",
             prompt,
             "'@",
-            f"& claude --name {powershell_single_quote(str(session.get('title') or 'taskboard-worker'))} --dangerously-skip-permissions $prompt",
+            f"  & $agentCommand --name {title} --dangerously-skip-permissions $prompt",
+            "  $elapsedSeconds = ((Get-Date) - $startedAt).TotalSeconds",
+            f"  & python {taskboard_script} --root . cycle {role} --gate | Out-Null",
+            "  if ($LASTEXITCODE -eq 10) { break }",
+            f"  if (Test-Path -LiteralPath {pause_file}) {{ break }}",
+            "  if ($elapsedSeconds -lt 60) { $fastExitCount += 1 } else { $fastExitCount = 0 }",
+            "  if ($fastExitCount -ge 3) {",
+            "    New-Item -ItemType Directory -Force -Path '.taskboard\\t0' | Out-Null",
+            f"    Set-Content -LiteralPath {fault_file} -Value {powershell_single_quote(fault_json)}",
+            "    break",
+            "  }",
+            "  Start-Sleep -Seconds $restartDelaySeconds",
+            "}",
             "",
         ]
     )
@@ -714,7 +741,24 @@ def write_manual_windows_launch_scripts(
             *role_commands,
             "}",
             "Write-Host \"Starting taskboard-$Role\"",
-            "Invoke-Expression $commands[$Role]",
+            "# Supervised worker loop: restart the agent until a machine-decidable gate fires.",
+            "$restartDelaySeconds = if ($env:TASKBOARD_RESTART_DELAY_SECONDS) { [int]$env:TASKBOARD_RESTART_DELAY_SECONDS } else { 5 }",
+            "$fastExitCount = 0",
+            "while ($true) {",
+            "  $startedAt = Get-Date",
+            "  Invoke-Expression $commands[$Role]",
+            "  $elapsedSeconds = ((Get-Date) - $startedAt).TotalSeconds",
+            f"  & python {powershell_single_quote(str(bundled_script('taskboard.py')))} --root . cycle $Role --gate | Out-Null",
+            "  if ($LASTEXITCODE -eq 10) { break }",
+            "  if (Test-Path -LiteralPath \".taskboard\\pause\\$Role\") { break }",
+            "  if ($elapsedSeconds -lt 60) { $fastExitCount += 1 } else { $fastExitCount = 0 }",
+            "  if ($fastExitCount -ge 3) {",
+            "    New-Item -ItemType Directory -Force -Path '.taskboard\\t0' | Out-Null",
+            "    Set-Content -LiteralPath \".taskboard\\t0\\launch-fault-$Role.json\" -Value ('{\"kind\":\"taskboard-launch-fault\",\"role\":\"' + $Role + '\",\"reason\":\"agent-fast-exit-loop\",\"fast_exits\":3}')",
+            "    break",
+            "  }",
+            "  Start-Sleep -Seconds $restartDelaySeconds",
+            "}",
             "",
         ]
     )

@@ -68,9 +68,10 @@ class TaskboardStartTest(unittest.TestCase):
         self.assertIn("--dangerously-skip-permissions", t1_launch_text)
         self.assertLess(
             t1_launch_text.index("--root . alive T1"),
-            t1_launch_text.index("& claude --name 'taskboard-T1' --dangerously-skip-permissions $prompt"),
+            t1_launch_text.index("& $agentCommand --name 'taskboard-T1' --dangerously-skip-permissions $prompt"),
         )
-        self.assertIn("& claude --name 'taskboard-T1' --dangerously-skip-permissions $prompt", t1_launch_text)
+        self.assertIn("& $agentCommand --name 'taskboard-T1' --dangerously-skip-permissions $prompt", t1_launch_text)
+        self.assertIn("while ($true) {", t1_launch_text)
         self.assertNotIn("Ship demo", t1_launch_text)
         self.assertEqual(events[0]["kind"], "taskboard-t0-supervisor-event")
         self.assertEqual(events[0]["goal"], "Ship demo")

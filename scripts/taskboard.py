@@ -109,7 +109,7 @@ def alive_payload(root: Path, role: str) -> dict[str, object]:
     }
 
 
-def cycle_payload(root: Path, role: str, sleep_seconds: int) -> dict[str, object]:
+def cycle_payload(root: Path, role: str, sleep_seconds: int, gate: bool = False) -> dict[str, object]:
     normalized_role = role.upper()
     if normalized_role not in {"T1", "T2", "T3"}:
         raise ValueError(f"invalid worker role: {role}")
@@ -124,7 +124,7 @@ def cycle_payload(root: Path, role: str, sleep_seconds: int) -> dict[str, object
     else:
         action = "work"
         should_exit = False
-    return {
+    payload: dict[str, object] = {
         "kind": "taskboard-worker-cycle",
         "role": normalized_role,
         "liveness": liveness,
@@ -141,6 +141,11 @@ def cycle_payload(root: Path, role: str, sleep_seconds: int) -> dict[str, object
             "the goal-complete sentinel is present."
         ),
     }
+    if gate and should_exit:
+        # Machine-decidable exit gate for supervised launch loops: exit code 10
+        # means the goal-complete sentinel is present and this role queue is empty.
+        payload["_exit_code"] = 10
+    return payload
 
 
 def launch_probe_payload(
@@ -386,6 +391,11 @@ def build_parser() -> ArgumentParser:
     cycle_parser = subparsers.add_parser("cycle", help="Touch liveness and choose the worker's next loop action")
     cycle_parser.add_argument("role", choices=("T1", "T2", "T3"))
     cycle_parser.add_argument("--sleep-seconds", type=int, default=120)
+    cycle_parser.add_argument(
+        "--gate",
+        action="store_true",
+        help="Exit with code 10 when the goal-complete sentinel is present and this role queue is empty",
+    )
 
     launch_probe_parser = subparsers.add_parser("launch-probe", help="Probe T0 worker backend readiness")
     launch_probe_parser.add_argument("--launcher", default="windows-terminal")
@@ -466,7 +476,7 @@ def run(args) -> dict[str, object]:
     if args.command == "alive":
         return alive_payload(root, args.role)
     if args.command == "cycle":
-        return cycle_payload(root, args.role, args.sleep_seconds)
+        return cycle_payload(root, args.role, args.sleep_seconds, args.gate)
     if args.command == "launch-probe":
         return launch_probe_payload(
             root,
