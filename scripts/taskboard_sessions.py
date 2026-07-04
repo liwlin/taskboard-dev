@@ -228,6 +228,21 @@ def probe_sessions(
     }
 
 
+def format_heartbeat_text(payload: dict[str, object]) -> str:
+    lines = [
+        f"role={payload['role']}",
+        f"title={payload['title']}",
+        f"status={payload['status']}",
+        f"pid={payload['pid']}",
+        f"last_seen_iso={payload['last_seen_iso']}",
+    ]
+    if payload.get("task"):
+        lines.append(f"task={payload['task']}")
+    if payload.get("assignment_id"):
+        lines.append(f"assignment_id={payload['assignment_id']}")
+    return "\n".join(lines)
+
+
 def format_text(payload: dict[str, object]) -> str:
     lines = [
         f"state={payload['state']}",
@@ -331,6 +346,8 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     if args.format == "json":
         print(json.dumps(payload, ensure_ascii=False, sort_keys=True))
+    elif args.command == "heartbeat":
+        print(format_heartbeat_text(payload))
     else:
         print(format_text(payload))
     return 0

@@ -51,6 +51,41 @@ class TaskboardSessionsTest(unittest.TestCase):
         self.assertEqual(probe["sessions"]["T1"]["status"], "looping")
         self.assertIn("T0 manager-only", probe["boundary"])
 
+    def test_heartbeat_default_text_format_prints_summary_without_crash(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    "--root",
+                    str(root),
+                    "heartbeat",
+                    "--role",
+                    "T1",
+                    "--status",
+                    "looping",
+                    "--task",
+                    "TASK-001.v1.T1-design.md",
+                    "--assignment-id",
+                    "T1:TASK-001.v1.T1-design.md",
+                ],
+                cwd=ROOT,
+                encoding="utf-8",
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                check=False,
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertNotIn("Traceback", result.stdout)
+        self.assertIn("role=T1", result.stdout)
+        self.assertIn("status=looping", result.stdout)
+        self.assertIn("task=TASK-001.v1.T1-design.md", result.stdout)
+        self.assertIn("assignment_id=T1:TASK-001.v1.T1-design.md", result.stdout)
+        self.assertIn("last_seen_iso=", result.stdout)
+
     def test_heartbeat_records_current_task_assignment(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
