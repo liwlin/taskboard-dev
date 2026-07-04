@@ -158,6 +158,21 @@ class TaskboardCliTest(unittest.TestCase):
         self.assertEqual(payload["action"], "idle-recheck")
         self.assertFalse(payload["should_exit"])
 
+    def test_move_bump_version_renames_v1_to_v2(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.write_task(root, "TASK-009.v1.T1-方案需修改.md")
+
+            _, stdout = self.run_cli(
+                root, "move", "TASK-009.v1.T1-方案需修改.md", "T2-待审核方案", "--bump-version", "--note", "v2 revision"
+            )
+            payload = json.loads(stdout)
+            v2_exists = (root / "docs" / "taskboard" / "TASK-009.v2.T2-待审核方案.md").exists()
+
+        self.assertTrue(v2_exists)
+        self.assertEqual(payload["to"], "TASK-009.v2.T2-待审核方案.md")
+        self.assertTrue(payload["version_bumped"])
+
     def write_session_heartbeat(self, root: Path, role: str, pid: int, last_seen: float) -> Path:
         sessions = root / ".taskboard" / "sessions"
         sessions.mkdir(parents=True, exist_ok=True)

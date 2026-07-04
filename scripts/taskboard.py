@@ -284,16 +284,18 @@ def validate_status(status: str) -> None:
         raise ValueError(f"invalid status: {status}")
 
 
-def move_target_name(task_name: str, new_status: str) -> str:
+def move_target_name(task_name: str, new_status: str, bump_version: bool = False) -> str:
     task_id, version, _ = parse_task_name(task_name)
+    if bump_version:
+        version = str(int(version) + 1)
     if new_status.startswith("archive-"):
         archive_status = new_status.removeprefix("archive-")
         return f"{task_id}.v{version}.{archive_status}.md"
     return f"{task_id}.v{version}.{new_status}.md"
 
 
-def move_target_path(root: Path, source: Path, task_name: str, new_status: str) -> Path:
-    target_name = move_target_name(task_name, new_status)
+def move_target_path(root: Path, source: Path, task_name: str, new_status: str, bump_version: bool = False) -> Path:
+    target_name = move_target_name(task_name, new_status, bump_version)
     if new_status.startswith("archive-"):
         return taskboard_dir(root) / "archive" / target_name
     return source.with_name(target_name)
@@ -318,13 +320,13 @@ def append_history(root: Path, task_id: str, old_name: str, new_name: str, note:
     return history
 
 
-def move_payload(root: Path, task_name: str, new_status: str, note: str = "") -> dict[str, object]:
+def move_payload(root: Path, task_name: str, new_status: str, note: str = "", bump_version: bool = False) -> dict[str, object]:
     validate_status(new_status)
     task_id, _, old_status = parse_task_name(task_name)
     source = taskboard_dir(root) / task_name
     if not source.exists():
         raise ValueError(f"task not found: {task_name}")
-    target = move_target_path(root, source, task_name, new_status)
+    target = move_target_path(root, source, task_name, new_status, bump_version)
     target_name = target.name
     if target.exists():
         raise ValueError(f"move target already exists: {target_name}")
@@ -341,6 +343,7 @@ def move_payload(root: Path, task_name: str, new_status: str, note: str = "") ->
         "from_status": old_status,
         "to": target_name,
         "to_status": new_status,
+        "version_bumped": bump_version,
         "history": str(history),
         "boundary": "taskboard move validates status, renames the task, appends history, and touches mtime.",
     }
@@ -503,6 +506,11 @@ def build_parser() -> ArgumentParser:
     move_parser.add_argument("task")
     move_parser.add_argument("status")
     move_parser.add_argument("--note", default="")
+    move_parser.add_argument(
+        "--bump-version",
+        action="store_true",
+        help="Increment the task version during the rename (T1 revision rounds: v1 -> v2)",
+    )
 
     verify_parser = subparsers.add_parser("verify", help="Run consolidated TASKBOARD verification suites")
     verify_subparsers = verify_parser.add_subparsers(dest="verify_suite", required=True)
@@ -581,7 +589,7 @@ def run(args) -> dict[str, object]:
     if args.command == "decide":
         return record_decision(root, args.answer, args.task, args.resume_status)
     if args.command == "move":
-        return move_payload(root, args.task, args.status, args.note)
+        return move_payload(root, args.task, args.status, args.note, args.bump_version)
     if args.command == "verify":
         if args.verify_suite in {"field", "subagent"} and not args.role:
             args.role = ["T1", "T2", "T3"]
