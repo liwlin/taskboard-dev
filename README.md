@@ -2,7 +2,7 @@
 
 `taskboard-dev` 是一个给 Claude Code / OpenAI Codex 等 agent CLI 使用的 **TASKBOARD 全自动流程开发 skill**。用户把目标交给 T0，T0 自动管理 T1 架构调度、T2 审核验证、T3 执行提交三个长期运行角色，通过文件名状态机驱动任务流转，适合 5–20 个任务规模的 milestone / feature batch。
 
-当前版本：**v4.5.38**
+当前版本：**v4.5.39**
 
 ## 核心优势
 
@@ -94,8 +94,8 @@ git clone <YOUR_GITHUB_REPO_URL> ~/.claude/skills/taskboard-dev
 脚本会生成：
 
 ```text
-dist/taskboard-dev-v4.5.38.tar.gz
-dist/taskboard-dev-v4.5.38.zip
+dist/taskboard-dev-v4.5.39.tar.gz
+dist/taskboard-dev-v4.5.39.zip
 ```
 
 解压后把 `taskboard-dev/` 目录复制到你的 agent CLI skills 目录即可。
@@ -430,7 +430,7 @@ agent 应自动执行常规开发动作，只在以下情况停下来请求用�
 可选指定版本：
 
 ```bash
-VERSION=v4.5.38 ./scripts/package.sh
+VERSION=v4.5.39 ./scripts/package.sh
 ```
 
 生成产物位于 `dist/`，该目录默认不提交。

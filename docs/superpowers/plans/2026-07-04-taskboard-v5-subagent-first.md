@@ -250,6 +250,32 @@ def move_target_name(task_name: str, new_status: str, bump_version: bool = False
 
 - [ ] **Step 7:** `python -m unittest` 全绿后 commit：`v5: remove terminal worker machinery, subagent is the only backend`。
 
+### Task 6.5: 自定义 agent 定义（角色 = 文件，能力 = 工具白名单）
+
+**Files:**
+- Create: `agents/taskboard-t1.md`、`agents/taskboard-t2.md`、`agents/taskboard-t3.md`
+- Modify: `scripts/package.sh`（staging）、`scripts/sync-local-skill.ps1`（安装到 `~/.claude/agents`，仿 commands/ 先例）、`references/role-t0.md`（派发指令改用 `subagent_type`）
+- Test: `tests/test_sync_local_skill.py`（agents 安装用例，仿 commands 用例）
+
+- [ ] **Step 1:** 三个 agent 定义文件，frontmatter 锁工具与模型，正文 = 精简角色卡 + 绝对路径命令约定。T2 的白名单**不含 Write/Edit**（审核者物理上不能改代码）：
+
+```markdown
+---
+name: taskboard-t2
+description: TASKBOARD T2 审核者：审核方案与代码、运行验证、通过 move 落盘结论。仅由 T0 派发时使用。
+tools: Read, Grep, Glob, Bash
+---
+你是 taskboard-T2。先读安装目录的 SKILL.md 与 references/role-t2.md。
+结论只通过 review 报告与 `python "<skill>/scripts/taskboard.py" --root "<项目根>" move <task> <status> --note "<verdict>"` 表达。
+缺 Required skills 证据 = 审核失败退回。绝不编辑源码或方案文本。
+```
+
+t1（tools: Read, Grep, Glob, Write, Edit, Bash；不写实现代码由正文+压测约束）、t3（全工具）同构编写。
+- [ ] **Step 2:** package.sh 增加 `mkdir -p "$STAGE_DIR/agents"` 与三条 cp；sync-local-skill.ps1 仿 commands 块新增 `agents/*` → `$env:USERPROFILE\.claude\agents`（参数化 `-AgentsDestination` 供测试）。
+- [ ] **Step 3:** 测试仿 `test_sync_installs_command_files_to_commands_destination` 写 agents 版本；`python -m unittest tests.test_sync_local_skill -v` 全 PASS。
+- [ ] **Step 4:** role-t0.md 派发段改为：优先 `subagent_type: taskboard-t{n}` 派发；无自定义 agent 环境回退通用 agent + 完整角色提示词。
+- [ ] **Step 5:** commit `v5: ship role agents with tool allowlists`。
+
 ### Task 7: 契约验证器重写（997 → ≤60 条结构断言）
 
 **Files:**
