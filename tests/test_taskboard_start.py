@@ -83,8 +83,13 @@ class TaskboardStartTest(unittest.TestCase):
 
             self.run_start(root, "--goal", "Ship demo", "--dry-run", "--iterations", "1")
             status = root / ".taskboard" / "t0" / "STATUS.md"
-            status_text = status.read_text(encoding="utf-8") if status.exists() else ""
+            status_text = status.read_text(encoding="utf-8-sig") if status.exists() else ""
+            status_bytes = status.read_bytes() if status.exists() else b""
 
+        self.assertTrue(
+            status_bytes.startswith(b"\xef\xbb\xbf"),
+            "STATUS.md must carry a UTF-8 BOM so PS 5.1 Get-Content stays readable",
+        )
         self.assertIn("# T0 STATUS", status_text)
         self.assertIn("TASKBOARD filenames stay the only task state", status_text)
         self.assertIn("Goal: Ship demo", status_text)
