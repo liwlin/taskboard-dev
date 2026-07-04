@@ -113,7 +113,7 @@ def verify_t0_contract() -> None:
     )
     require_not_contains("SKILL.md", "| `T0-")
 
-    require_contains("USER-MANUAL.md", "# taskboard-dev v4.5.38 用户手册")
+    require_contains("USER-MANUAL.md", "# taskboard-dev v4.5.39 用户手册")
     require_contains("USER-MANUAL.md", "## 5. T0 编排器操作手册")
     require_contains("USER-MANUAL.md", "## Multi-agent 借鉴原则")
     require_contains("USER-MANUAL.md", "T0 是 manager，不是 worker")
@@ -144,7 +144,7 @@ def verify_t0_contract() -> None:
     require_contains("USER-MANUAL.md", "| T0 | `T1-待决策`")
     require_not_contains("USER-MANUAL.md", "| `T0-")
 
-    require_contains("README.md", "当前版本：**v4.5.38**")
+    require_contains("README.md", "当前版本：**v4.5.39**")
     require_contains("README.md", "T0 用户入口")
     require_contains("README.md", "执行：/taskboard-dev T0")
     require_contains("README.md", "用户默认只需要手动打开 1 个入口终端")
@@ -171,7 +171,7 @@ def verify_t0_contract() -> None:
     require_contains("README.md", "use `--launcher none` for no-write dry checks")
     require_contains("README.md", "python scripts/taskboard_next.py --role T0 --root .")
 
-    require_contains("references/taskboard-template.md", "# TASKBOARD v4.5.38 Templates")
+    require_contains("references/taskboard-template.md", "# TASKBOARD v4.5.39 Templates")
     require_contains("references/taskboard-template.md", "## Current T0 Control-Plane Entries")
     require_contains("references/taskboard-template.md", "python scripts/taskboard.py --root . status")
     require_contains("references/taskboard-template.md", "python scripts/taskboard.py --root . launch-probe")
@@ -191,7 +191,7 @@ def verify_t0_contract() -> None:
     require_contains("references/taskboard-template.md", "目标(T0):")
     require_contains("references/taskboard-template.md", "执行: /taskboard-dev T0")
 
-    require_contains("scripts/package.sh", 'VERSION="${VERSION:-v4.5.38}"')
+    require_contains("scripts/package.sh", 'VERSION="${VERSION:-v4.5.39}"')
     require_contains("scripts/package.sh", 'cp "$ROOT_DIR/scripts/taskboard.py"')
     require_contains("scripts/package.sh", 'cp "$ROOT_DIR/scripts/taskboard_start.py"')
     require_contains("scripts/package.sh", 'cp "$ROOT_DIR/scripts/taskboard_t0.py"')
@@ -739,9 +739,9 @@ def verify_t0_contract() -> None:
     require_contains("scripts/taskboard_t0.py", "build_launch_commands")
     require_contains("scripts/taskboard_t0.py", "build_session_manifest")
     require_contains("scripts/taskboard_t0.py", 'f"taskboard-{role}"')
-    require_contains("scripts/taskboard_t0.py", 'markdown_python_command("taskboard.py", "--root", ".", "alive", role)')
-    require_contains("scripts/taskboard_t0.py", 'markdown_python_command("taskboard.py", "--root", ".", "cycle", role, "--sleep-seconds", "120")')
-    require_contains("scripts/taskboard_t0.py", 'markdown_python_command("taskboard_sessions.py", "--root", ".", "heartbeat", "--role", role)')
+    require_contains("scripts/taskboard_t0.py", 'markdown_python_command("taskboard.py", "--root", root_arg, "alive", role)')
+    require_contains("scripts/taskboard_t0.py", 'markdown_python_command("taskboard.py", "--root", root_arg, "cycle", role, "--sleep-seconds", "120")')
+    require_contains("scripts/taskboard_t0.py", 'markdown_python_command("taskboard_sessions.py", "--root", root_arg, "heartbeat", "--role", role)')
     require_contains("scripts/taskboard_t0.py", "--assignment-id {role}:{task_name}")
     require_contains("scripts/taskboard_t0.py", "Role runtime contract")
     require_contains("scripts/taskboard_t0.py", "assigned_role: {role}")

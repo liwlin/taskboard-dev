@@ -2006,7 +2006,9 @@ def write_status_file(root: Path, goal: str, iteration: int, payload: dict[str, 
         f"- User action: {user_action}\n"
     )
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(body, encoding="utf-8")
+    # utf-8-sig: PS 5.1 Get-Content decodes BOM-less UTF-8 as the locale code
+    # page, garbling the Chinese goal line (field finding 2026-07).
+    path.write_text(body, encoding="utf-8-sig")
     return path
 
 
