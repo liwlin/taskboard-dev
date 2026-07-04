@@ -8,7 +8,12 @@ import sys
 from typing import Optional
 
 from taskboard_completion import report_completion
-from taskboard_subagents import SUBAGENT_ROLES
+from taskboard_subagents import (
+    SUBAGENT_ROLES,
+    default_subagent_dispatch_file,
+    dispatch_records,
+    read_subagent_dispatch_state,
+)
 
 
 PLACEHOLDER_AGENT_ID_PREFIXES = (
@@ -114,55 +119,46 @@ def t0_observed_completion(latest: dict[str, object], events: list[dict[str, obj
     return False
 
 
-def role_session_file(root: Path, role: str) -> Path:
-    return root / ".taskboard" / "sessions" / f"taskboard-{role}.json"
-
-
 def role_alive_file(root: Path, role: str) -> Path:
     return root / ".taskboard" / "alive" / role
 
 
-def collect_role_evidence(root: Path, role: str, events: list[dict[str, object]]) -> tuple[dict[str, object], list[str]]:
+def collect_role_evidence(
+    root: Path,
+    role: str,
+    events: list[dict[str, object]],
+    records: dict[str, dict[str, object]],
+) -> tuple[dict[str, object], list[str]]:
     failures: list[str] = []
-    session_path = role_session_file(root, role)
     alive_path = role_alive_file(root, role)
-    session = read_json_file(session_path)
+    record = records.get(role, {})
     assigned_events = [
         event
         for event in events
-        if event.get("assignment_role") == role
-        or event.get("next_role") == role
-        or event.get("role") == role
+        if event.get("next_role") == role or event.get("role") == role
     ]
 
-    agent_id = str(session.get("agent_id") or "")
-    task = str(session.get("task") or "")
-    assignment_id = str(session.get("assignment_id") or "")
-    status = str(session.get("status") or session.get("state") or "")
-    summary = str(session.get("summary") or session.get("note") or "")
+    agent_id = str(record.get("agent_id") or "")
+    status = str(record.get("status") or record.get("state") or "")
+    summary = str(record.get("summary") or record.get("note") or "")
 
-    if not session:
+    if not record:
         failures.append(f"{role}: missing live worker evidence")
-    if session and is_placeholder_agent_id(agent_id):
+    if record and is_placeholder_agent_id(agent_id):
         failures.append(f"{role}: agent_id looks like placeholder evidence: {agent_id or '<missing>'}")
-    if session and not task.strip():
-        failures.append(f"{role}: session task missing")
-    if session and not assignment_id.strip():
-        failures.append(f"{role}: assignment_id missing")
-    if session and not (status.strip() or summary.strip()):
+    if record and not (status.strip() or summary.strip()):
         failures.append(f"{role}: status/summary missing")
 
     state = "accepted" if not failures else "failed"
     return {
         "state": state,
-        "session_file": str(session_path),
-        "session_present": bool(session),
+        "dispatch_state_file": str(default_subagent_dispatch_file(root)),
+        "dispatch_record_present": bool(record),
         "alive_marker_present": alive_path.exists(),
         "event_count": len(assigned_events),
         "agent_id": agent_id,
         "status": status,
-        "task": task,
-        "assignment_id": assignment_id,
+        "summary": summary,
     }, failures
 
 
@@ -208,9 +204,10 @@ def collect_acceptance(root: Path, required_roles: list[str]) -> dict[str, objec
     if isinstance(archived, list) and archived:
         evidence.append(f"archived TASK evidence: {', '.join(str(item) for item in archived)}")
 
+    records = dispatch_records(read_subagent_dispatch_state(root))
     roles: dict[str, object] = {}
     for role in required_roles:
-        role_payload, role_failures = collect_role_evidence(root, role, events)
+        role_payload, role_failures = collect_role_evidence(root, role, events, records)
         roles[role] = role_payload
         failures.extend(role_failures)
         if not role_failures:

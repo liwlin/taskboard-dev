@@ -16,10 +16,8 @@ from typing import Optional
 
 from taskboard_completion import report_completion
 from taskboard_decide import record_decision
-from taskboard_health import classify_liveness, report_health
-from taskboard_loop import build_launch_probe, process_is_alive, validate_agent_preflight
-from taskboard_next import ROLE_PRIORITY, STATUS_RE, discover_tasks, has_goal_complete_sentinel, select_task
-from taskboard_sessions import read_session
+from taskboard_health import report_health
+from taskboard_next import ROLE_PRIORITY, STATUS_RE, has_goal_complete_sentinel, select_task
 from taskboard_stopgates import report_stop_gates
 from taskboard_subagents import (
     subagent_ack_payload,
@@ -29,7 +27,6 @@ from taskboard_subagents import (
     subagent_retry_payload,
     subagent_status_payload,
 )
-from taskboard_t0 import DEFAULT_AGENT_TEMPLATE
 
 
 VALID_ROLES = {"T0", "T1", "T2", "T3"}
@@ -147,128 +144,6 @@ def cycle_payload(root: Path, role: str, sleep_seconds: int, gate: bool = False)
         # means the goal-complete sentinel is present and this role queue is empty.
         payload["_exit_code"] = 10
     return payload
-
-
-def recover_payload(root: Path, role: str, stale_minutes: int) -> dict[str, object]:
-    """Guarded worker recovery verdict. Never kills a process.
-
-    Encodes the pre-recovery checks that were previously prose in role-t0.md:
-    any fresh activity signal refuses recovery; an absent process is classified
-    as exited (never as an identity mismatch); a stale-but-running worker gets a
-    wait-and-recheck window before relaunch is allowed.
-    """
-    normalized_role = role.upper()
-    if normalized_role not in {"T1", "T2", "T3"}:
-        raise ValueError(f"invalid worker role: {role}")
-    if stale_minutes < 0:
-        raise ValueError("--stale-minutes must be >= 0")
-    now = time.time()
-    stale_seconds = stale_minutes * 60
-
-    alive = classify_liveness(root, normalized_role, stale_minutes, now)
-    session = read_session(root, normalized_role) or {}
-    try:
-        last_seen = float(session.get("last_seen", 0) or 0)
-    except (TypeError, ValueError):
-        last_seen = 0
-    heartbeat_age_seconds = int(max(0, now - last_seen)) if last_seen else None
-    pid = session.get("pid")
-
-    task_age_seconds = None
-    for task in discover_tasks(root):
-        if task.role != normalized_role:
-            continue
-        age = int(max(0, now - task.path.stat().st_mtime))
-        task_age_seconds = age if task_age_seconds is None else min(task_age_seconds, age)
-
-    fresh_signals = []
-    if alive.get("state") == "alive":
-        fresh_signals.append("alive-marker")
-    if heartbeat_age_seconds is not None and heartbeat_age_seconds < stale_seconds:
-        fresh_signals.append("session-heartbeat")
-    if task_age_seconds is not None and task_age_seconds < stale_seconds:
-        fresh_signals.append("task-mtime")
-
-    pid_state = "unknown"
-    if pid is not None:
-        pid_state = "running" if process_is_alive(pid) else "exited"
-
-    if fresh_signals:
-        state = "active"
-        action = "reissue-target"
-    elif pid_state == "running":
-        state = "stale-but-running"
-        action = "wait-then-recheck"
-    else:
-        state = "exited" if pid_state == "exited" else "stale"
-        action = "relaunch"
-
-    launch_script = root / ".taskboard" / "targets" / f"taskboard-{normalized_role}.launch.ps1"
-    return {
-        "kind": "taskboard-recover",
-        "role": normalized_role,
-        "state": state,
-        "action": action,
-        "relaunch_allowed": action == "relaunch",
-        "fresh_signals": fresh_signals,
-        "evidence": {
-            "alive_state": alive.get("state"),
-            "alive_age_minutes": alive.get("age_minutes"),
-            "heartbeat_age_seconds": heartbeat_age_seconds,
-            "task_age_seconds": task_age_seconds,
-            "pid": pid,
-            "pid_state": pid_state,
-        },
-        "stale_minutes": stale_minutes,
-        "recheck_after_seconds": 30 if action == "wait-then-recheck" else 0,
-        "launch_script": str(launch_script) if launch_script.exists() else "",
-        "boundary": (
-            "taskboard recover never kills a process: an absent process is state=exited, "
-            "not an identity mismatch; recovery means relaunching the worker terminal. "
-            "Hand-written Stop-Process/taskkill/Win32_Process matching is a red flag."
-        ),
-    }
-
-
-def launch_probe_payload(
-    root: Path,
-    launcher: str,
-    agent_template: str,
-    agent_preflight_enabled: bool,
-    agent_preflight_command: Optional[str],
-) -> dict[str, object]:
-    del root
-    try:
-        agent_preflight = validate_agent_preflight(
-            agent_template,
-            launcher != "none",
-            launcher,
-            agent_preflight_enabled,
-            agent_preflight_command,
-        )
-    except ValueError as exc:
-        agent_preflight = {
-            "enabled": agent_preflight_enabled,
-            "state": "config-error",
-            "reason": "agent-preflight-config-error",
-            "command": agent_preflight_command or agent_template or "",
-            "error": str(exc),
-        }
-        return {
-            "kind": "taskboard-launch-probe",
-            "state": "config-error",
-            "launcher": launcher,
-            "agent_preflight": agent_preflight,
-            "recommended_backend": "fix-config",
-            "reason": "agent-preflight-config-error",
-            "user_action": "Fix the T0 launcher or agent-template configuration before starting workers.",
-            "boundary": (
-                "T0 launch probe is read-only; fix T0 configuration, and do not ask "
-                "the user to manage T1/T2/T3 directly."
-            ),
-        }
-
-    return build_launch_probe(launcher, agent_preflight)
 
 
 def parse_task_name(task_name: str) -> tuple[str, str, str]:
@@ -426,17 +301,6 @@ def verify_payload(root: Path, suite: str, args) -> dict[str, object]:
         exit_code, payload = run_script_payload(root, "taskboard_subagent_acceptance.py", script_args)
     elif suite == "readiness":
         exit_code, payload = run_script_payload(root, "taskboard_framework_readiness.py", [])
-    elif suite == "overnight":
-        script_args = [args.overnight_command]
-        if args.min_elapsed_seconds is not None:
-            script_args.extend(["--min-elapsed-seconds", str(args.min_elapsed_seconds)])
-        if args.run_id:
-            script_args.extend(["--run-id", args.run_id])
-        if args.force:
-            script_args.append("--force")
-        if args.goal:
-            script_args.extend(["--goal", args.goal])
-        exit_code, payload = run_script_payload(root, "taskboard_overnight_field_run.py", script_args)
     elif suite == "contract":
         exit_code, payload = run_plain_script(root, "verify_t0_contract.py", [])
     elif suite == "release":
@@ -484,19 +348,6 @@ def build_parser() -> ArgumentParser:
         help="Exit with code 10 when the goal-complete sentinel is present and this role queue is empty",
     )
 
-    recover_parser = subparsers.add_parser(
-        "recover",
-        help="Guarded worker recovery verdict: refuse when active, classify exited pids, never kill",
-    )
-    recover_parser.add_argument("role", choices=("T1", "T2", "T3"))
-    recover_parser.add_argument("--stale-minutes", type=int, default=10)
-
-    launch_probe_parser = subparsers.add_parser("launch-probe", help="Probe T0 worker backend readiness")
-    launch_probe_parser.add_argument("--launcher", default="windows-terminal")
-    launch_probe_parser.add_argument("--agent-template", default=DEFAULT_AGENT_TEMPLATE)
-    launch_probe_parser.add_argument("--agent-preflight-command")
-    launch_probe_parser.add_argument("--no-agent-preflight", action="store_true")
-
     decide_parser = subparsers.add_parser("decide", help="Record a T0 stop-gate decision")
     decide_parser.add_argument("task")
     decide_parser.add_argument("--answer", required=True)
@@ -528,12 +379,6 @@ def build_parser() -> ArgumentParser:
     verify_subagent.add_argument("--require-spawn-evidence", action="store_true")
     verify_subagent.add_argument("--require-result-evidence", action="store_true")
     verify_subparsers.add_parser("readiness", help="Summarize framework readiness gates")
-    verify_overnight = verify_subparsers.add_parser("overnight", help="Run overnight field-run recorder")
-    verify_overnight.add_argument("overnight_command", choices=("status", "start", "resume", "verify"), nargs="?", default="status")
-    verify_overnight.add_argument("--min-elapsed-seconds", type=int)
-    verify_overnight.add_argument("--run-id", default="")
-    verify_overnight.add_argument("--force", action="store_true")
-    verify_overnight.add_argument("--goal", default="")
     verify_subparsers.add_parser("contract", help="Run the T0 contract verifier")
     verify_subparsers.add_parser("release", help="Run release/install consistency verification")
 
@@ -576,16 +421,6 @@ def run(args) -> dict[str, object]:
         return alive_payload(root, args.role)
     if args.command == "cycle":
         return cycle_payload(root, args.role, args.sleep_seconds, args.gate)
-    if args.command == "recover":
-        return recover_payload(root, args.role, args.stale_minutes)
-    if args.command == "launch-probe":
-        return launch_probe_payload(
-            root,
-            args.launcher,
-            args.agent_template,
-            not args.no_agent_preflight,
-            args.agent_preflight_command,
-        )
     if args.command == "decide":
         return record_decision(root, args.answer, args.task, args.resume_status)
     if args.command == "move":

@@ -12,24 +12,21 @@ from typing import Optional
 from taskboard_completion import report_completion
 from taskboard_health import report_health
 from taskboard_loop import default_event_log_file, default_state_file, default_subagent_fallback_file
-from taskboard_sessions import probe_sessions
 from taskboard_stopgates import report_stop_gates
 from taskboard_subagents import subagent_plan_payload, subagent_status_payload
-from taskboard_t0 import DEFAULT_AGENT_TEMPLATE, read_goal
+from taskboard_t0 import read_goal
 
 
 ROLES = ("T1", "T2", "T3")
-DEFAULT_RESUME_LAUNCHER = "windows-terminal"
-DEFAULT_RESUME_AGENT_TEMPLATE = DEFAULT_AGENT_TEMPLATE
 T0_PROGRESS_BOUNDARY = (
-    "T0 manager-only progress: summarize goal, queue, session, and assignment state for the user; "
+    "T0 manager-only progress: summarize goal, queue, and dispatch state for the user; "
     "do not perform design, review, implementation, verification, or commit work."
 )
 STARTER_AUTO_BOUNDARY = (
     "T0 one-command auto mode: run the supervisor as the user-facing manager, "
-    "launch or recover T1/T2/T3 when needed, and keep T0 out of worker tasks."
+    "dispatch or recover T1/T2/T3 subagents when needed, and keep T0 out of worker tasks."
 )
-STARTER_DRY_CHECK_BOUNDARY = "T0 starter dry-check mode: report orchestration without launching workers."
+STARTER_DRY_CHECK_BOUNDARY = "T0 starter dry-check mode: report orchestration without dispatching workers."
 
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -69,31 +66,8 @@ def build_resume_command(
     if not auto_mode:
         parts.append("--dry-run")
     config = resume_config if isinstance(resume_config, dict) else {}
-    backend = str(config.get("backend") or "auto")
-    if backend and backend != "auto":
-        parts.extend(["--backend", backend])
-    launcher = str(config.get("launcher") or "")
-    if launcher and launcher != DEFAULT_RESUME_LAUNCHER:
-        parts.extend(["--launcher", launcher])
-    fallback_launchers = config.get("fallback_launchers", [])
-    if isinstance(fallback_launchers, list):
-        for fallback_launcher in fallback_launchers:
-            fallback_text = str(fallback_launcher or "")
-            if fallback_text:
-                parts.extend(["--fallback-launcher", fallback_text])
-    agent_template = str(config.get("agent_template") or "")
-    if agent_template and agent_template != DEFAULT_RESUME_AGENT_TEMPLATE:
-        parts.extend(["--agent-template", quote_cli_value(agent_template)])
-    if config.get("agent_preflight_enabled") is False:
-        parts.append("--no-agent-preflight")
-    agent_preflight_command = str(config.get("agent_preflight_command") or "")
-    if agent_preflight_command:
-        parts.extend(["--agent-preflight-command", quote_cli_value(agent_preflight_command)])
     numeric_options = (
         ("stale_minutes", "--stale-minutes", 30),
-        ("stale_seconds", "--stale-seconds", 300),
-        ("assignment_lease_seconds", "--assignment-lease-seconds", 300),
-        ("launch_lease_seconds", "--launch-lease-seconds", 300),
         ("interval_seconds", "--interval-seconds", 300),
     )
     for key, option, default in numeric_options:
@@ -180,66 +154,29 @@ def read_subagent_fallback_packet(root: Path) -> dict[str, object]:
     }
 
 
-def read_live_session_probe(root: Path, stale_seconds: int = 300) -> dict[str, object]:
-    try:
-        payload = probe_sessions(root, stale_seconds, list(ROLES))
-    except (OSError, ValueError):
-        return {}
-    return payload if isinstance(payload, dict) else {}
-
-
 def build_user_summary(
     state: str,
     goal: str,
     next_role: str,
     task: str,
-    assignment_state: str,
     active_count: int,
-    launch_failure_count: int = 0,
-    suppressed_launch_count: int = 0,
     stop_gate_count: int = 0,
     stop_gate_question: str = "",
     queue_metrics: Optional[dict[str, object]] = None,
     error: str = "",
-    fallback_launch_recovered: bool = False,
-    fallback_launchers: Optional[list[str]] = None,
-    subagent_fallback_available: bool = False,
-    subagent_prompt_roles: Optional[list[str]] = None,
     checkout_owner_state: str = "",
 ) -> str:
     if state == "config-error":
         return f"T0 configuration error for goal '{goal}': {error}"
     if checkout_owner_state == "conflict":
         return (
-            f"T0 paused worker launch for goal '{goal}' because another top-level "
+            f"T0 paused worker dispatch for goal '{goal}' because another top-level "
             "agent owns this Git checkout."
         )
     if stop_gate_count:
         return (
             f"T0 has {stop_gate_count} stop gate(s) for goal '{goal}'. "
             f"First question: {stop_gate_question}"
-        )
-    if subagent_fallback_available:
-        roles = ", ".join(subagent_prompt_roles or [])
-        return (
-            f"T0 has native subagent fallback prompts for goal '{goal}'"
-            f"{f' ({roles})' if roles else ''}. No T1/T2/T3 user management is required."
-        )
-    if launch_failure_count:
-        if fallback_launch_recovered:
-            launchers = ", ".join(fallback_launchers or [])
-            return (
-                f"T0 recovered managed role launch for goal '{goal}' with "
-                f"fallback launcher {launchers}. No T1/T2/T3 user management is required."
-            )
-        return (
-            f"T0 could not launch or recover {launch_failure_count} managed role command(s) "
-            f"for goal '{goal}'. T0 should retry or switch launcher mode; this is not T1/T2/T3 user management."
-        )
-    if suppressed_launch_count:
-        return (
-            f"T0 is waiting for recent T0 launch attempt(s) to produce worker heartbeats for goal '{goal}'. "
-            "It is not duplicating managed terminals while the launch lease is active."
         )
     if state == "needs-supervisor-run":
         return (
@@ -269,8 +206,7 @@ def build_user_summary(
             )
         return (
             f"T0 is managing T1/T2/T3 for goal '{goal}'. "
-            f"Next managed role: {next_role}; task: {task}; active tasks: {active_count}; "
-            f"assignment: {assignment_state}.{metrics_suffix}"
+            f"Next managed role: {next_role}; task: {task}; active tasks: {active_count}.{metrics_suffix}"
         )
     return f"T0 is managing the goal '{goal}' and monitoring for the next role action."
 
@@ -279,23 +215,15 @@ def build_user_action(
     state: str,
     dispatch_state: str,
     actions: list[str],
-    launch_failure_count: int = 0,
     stop_gate_count: int = 0,
     completion_missing_evidence: Optional[list[str]] = None,
-    assignment_state: str = "",
-    assignment_role: str = "",
     t0_supervisor_state: str = "",
     error: str = "",
-    fallback_launch_recovered: bool = False,
-    fallback_launchers: Optional[list[str]] = None,
-    stalled_recovery_count: int = 0,
-    subagent_fallback_available: bool = False,
-    subagent_prompt_roles: Optional[list[str]] = None,
     checkout_owner_state: str = "",
 ) -> str:
     if state == "config-error":
         return (
-            "T0 configuration failed; fix T0 launcher configuration before resuming. "
+            "T0 configuration failed; fix the T0 supervisor configuration before resuming. "
             f"Error: {error}"
         )
     if checkout_owner_state == "conflict":
@@ -306,20 +234,6 @@ def build_user_action(
         )
     if stop_gate_count:
         return "T0 stop gate requires user decision; answer T0's summarized question, not T1/T2/T3."
-    if subagent_fallback_available:
-        roles = ", ".join(subagent_prompt_roles or [])
-        return (
-            f"No user action required; T0 can dispatch native subagent fallback prompts"
-            f"{f' for {roles}' if roles else ''}. If native subagents are unavailable, use the generated looped worker startup script."
-        )
-    if launch_failure_count:
-        if fallback_launch_recovered:
-            launchers = ", ".join(fallback_launchers or [])
-            return (
-                f"No user action required; T0 recovered managed role launch with "
-                f"fallback launcher {launchers}."
-            )
-        return "T0 launch/recovery failed; fix the T0 launcher configuration or rerun T0 with another launcher."
     if state == "interrupted":
         return "Resume T0 with resume_command; do not manage T1/T2/T3 directly."
     if state == "needs-supervisor-run":
@@ -334,24 +248,6 @@ def build_user_action(
         "active TASK files remain" in str(item)
         for item in (completion_missing_evidence or [])
     )
-    if (
-        assignment_state in {"pending-ack", "unassigned", "lease-expired"}
-        and assignment_role
-        and (has_active_completion_gap or not completion_missing_evidence)
-    ):
-        return f"No user action required; T0 will reissue target to taskboard-{assignment_role} until assignment is acknowledged."
-    if assignment_state == "pending-ack-expired" and assignment_role:
-        return (
-            f"No user action required; T0 will recover taskboard-{assignment_role}; "
-            "assignment acknowledgement timed out."
-        )
-    if stalled_recovery_count and assignment_role:
-        return f"No user action required; T0 will recover taskboard-{assignment_role} for stalled TASK."
-    if assignment_state == "acknowledged" and assignment_role:
-        return (
-            f"No user action required; T0 is monitoring taskboard-{assignment_role}'s "
-            "already acknowledged assignment."
-        )
     if completion_missing_evidence and not has_active_completion_gap:
         return "No user action required; T0 will wake T1 to record or revise missing completion evidence."
     if actions:
@@ -755,23 +651,11 @@ def report_progress(root: Path) -> dict[str, object]:
             fallback_state = "stop-gate"
         if bool(completion_audit.get("completion_ready")):
             fallback_state = "complete"
+        if fallback_state == "needs-supervisor-run" and latest_event_state == "attention":
+            fallback_state = "attention"
         latest_event_next_role = str(latest_event_payload.get("next_role") or "T0")
         latest_event_task = str(latest_event_payload.get("task") or "none")
-        latest_event_assignment_state = str(latest_event_payload.get("assignment_state") or "none")
-        latest_event_assignment_role = str(latest_event_payload.get("assignment_role") or "")
-        latest_event_assignment_task = str(latest_event_payload.get("assignment_task") or "none")
-        latest_event_assignment_reason = str(latest_event_payload.get("assignment_reason") or "")
-        latest_event_assignment_expected_id = str(latest_event_payload.get("assignment_expected_id") or "")
-        latest_event_assignment_pending_age_seconds = safe_int(
-            latest_event_payload.get("assignment_pending_age_seconds"),
-            0,
-        )
         latest_event_error = str(latest_event_payload.get("error") or "")
-        latest_event_launch_probe_state = str(latest_event_payload.get("launch_probe_state") or "")
-        latest_event_launch_probe_recommended_backend = str(
-            latest_event_payload.get("launch_probe_recommended_backend") or ""
-        )
-        latest_event_launch_probe_reason = str(latest_event_payload.get("launch_probe_reason") or "")
         latest_event_checkout_owner_state = str(latest_event_payload.get("checkout_owner_state") or "")
         latest_event_checkout_owner_id = str(latest_event_payload.get("checkout_owner_id") or "")
         latest_event_checkout_owner_requested_id = str(
@@ -792,60 +676,6 @@ def report_progress(root: Path) -> dict[str, object]:
             latest_event_starter_boundary = STARTER_AUTO_BOUNDARY
         elif latest_event_starter_mode == "dry-check":
             latest_event_starter_boundary = STARTER_DRY_CHECK_BOUNDARY
-        latest_event_failures = latest_event_payload.get("launch_failures", [])
-        latest_event_failure_list: list[dict[str, object]] = []
-        if isinstance(latest_event_failures, list):
-            for item in latest_event_failures:
-                if not isinstance(item, dict):
-                    continue
-                latest_event_failure_list.append(
-                    {
-                        "command": str(item.get("command") or ""),
-                        "returncode": safe_int(item.get("returncode"), 0),
-                        "output": str(item.get("output") or ""),
-                    }
-                )
-        latest_event_launch_failure_count = (
-            len(latest_event_failure_list)
-            if latest_event_failure_list
-            else safe_int(latest_event_payload.get("launch_failure_count"), 0)
-        )
-        latest_event_fallback_launchers_raw = latest_event_payload.get("fallback_launchers", [])
-        latest_event_fallback_launchers = (
-            [str(item) for item in latest_event_fallback_launchers_raw]
-            if isinstance(latest_event_fallback_launchers_raw, list)
-            else []
-        )
-        latest_event_fallback_launch_recovered = bool(latest_event_payload.get("fallback_launch_recovered"))
-        latest_event_suppressed = latest_event_payload.get("suppressed_launches", [])
-        latest_event_suppressed_list: list[dict[str, object]] = []
-        if isinstance(latest_event_suppressed, list):
-            for item in latest_event_suppressed:
-                if not isinstance(item, dict):
-                    continue
-                latest_event_suppressed_list.append(
-                    {
-                        "role": str(item.get("role") or ""),
-                        "reason": str(item.get("reason") or ""),
-                        "remaining_seconds": item.get("remaining_seconds"),
-                    }
-                )
-        latest_event_suppressed_count = (
-            len(latest_event_suppressed_list)
-            if latest_event_suppressed_list
-            else safe_int(latest_event_payload.get("suppressed_launch_count"), 0)
-        )
-        latest_event_stalled_recoveries_raw = latest_event_payload.get("stalled_recoveries", [])
-        latest_event_stalled_recoveries = (
-            [item for item in latest_event_stalled_recoveries_raw if isinstance(item, dict)]
-            if isinstance(latest_event_stalled_recoveries_raw, list)
-            else []
-        )
-        latest_event_stalled_recovery_count = (
-            len(latest_event_stalled_recoveries)
-            if latest_event_stalled_recoveries
-            else safe_int(latest_event_payload.get("stalled_recovery_count"), 0)
-        )
         latest_event_subagent_prompt_roles_raw = latest_event_payload.get("subagent_prompt_roles", [])
         latest_event_subagent_prompt_roles = (
             [str(item) for item in latest_event_subagent_prompt_roles_raw if str(item)]
@@ -867,28 +697,6 @@ def report_progress(root: Path) -> dict[str, object]:
             latest_event_payload.get("subagent_prompt_count"),
             safe_int(subagent_packet.get("prompt_count"), len(latest_event_subagent_prompt_roles)),
         )
-        if (
-            fallback_state == "needs-supervisor-run"
-            and latest_event_state == "attention"
-            and latest_event_assignment_state == "acknowledged"
-            and latest_event_assignment_role
-        ):
-            fallback_state = "attention"
-        if fallback_state == "needs-supervisor-run" and latest_event_suppressed_count:
-            fallback_state = "attention"
-        if (
-            fallback_state == "needs-supervisor-run"
-            and latest_event_assignment_state in {"pending-ack", "unassigned", "lease-expired", "pending-ack-expired"}
-            and latest_event_assignment_role
-        ):
-            fallback_state = "attention"
-        if (
-            fallback_state == "needs-supervisor-run"
-            and latest_event_state == "active"
-            and latest_event_assignment_state == "acknowledged"
-            and latest_event_assignment_role
-        ):
-            fallback_state = "active"
         latest_event_resume_config = latest_event_payload.get("resume_config", {})
         latest_event_resume_config_payload = (
             latest_event_resume_config if isinstance(latest_event_resume_config, dict) else {}
@@ -913,30 +721,13 @@ def report_progress(root: Path) -> dict[str, object]:
             "goal": goal,
             "next_role": latest_event_next_role,
             "task": latest_event_task,
-            "assignment_state": latest_event_assignment_state,
-            "assignment_role": latest_event_assignment_role,
-            "assignment_task": latest_event_assignment_task,
-            "assignment_reason": latest_event_assignment_reason,
-            "assignment_expected_id": latest_event_assignment_expected_id,
-            "assignment_pending_age_seconds": latest_event_assignment_pending_age_seconds,
             "auto_mode": latest_event_auto_mode,
             "starter_mode": latest_event_starter_mode,
             "starter_boundary": latest_event_starter_boundary,
             "active_count": active_count,
-            "missing_roles": [],
-            "stale_roles": [],
-            "launch_failures": latest_event_failure_list,
-            "launch_failure_count": latest_event_launch_failure_count,
-            "launch_probe_state": latest_event_launch_probe_state,
-            "launch_probe_recommended_backend": latest_event_launch_probe_recommended_backend,
-            "launch_probe_reason": latest_event_launch_probe_reason,
             "checkout_owner_state": latest_event_checkout_owner_state,
             "checkout_owner_id": latest_event_checkout_owner_id,
             "checkout_owner_requested_id": latest_event_checkout_owner_requested_id,
-            "fallback_launchers": latest_event_fallback_launchers,
-            "fallback_launch_recovered": latest_event_fallback_launch_recovered,
-            "suppressed_launches": latest_event_suppressed_list,
-            "suppressed_launch_count": latest_event_suppressed_count,
             "subagent_fallback_available": latest_event_subagent_fallback_available,
             "subagent_fallback_kind": latest_event_subagent_fallback_kind,
             "subagent_fallback_reason": latest_event_subagent_fallback_reason,
@@ -957,8 +748,6 @@ def report_progress(root: Path) -> dict[str, object]:
             "subagent_plan": subagent_plan,
             "subagent_spawn_request": subagent_spawn_request,
             **subagent_control,
-            "stalled_recoveries": latest_event_stalled_recoveries,
-            "stalled_recovery_count": latest_event_stalled_recovery_count,
             "stop_gates": stop_gate_list,
             "stop_gate_count": stop_gate_count,
             "decision_command": decision_command,
@@ -981,36 +770,21 @@ def report_progress(root: Path) -> dict[str, object]:
                 goal,
                 latest_event_next_role,
                 latest_event_task,
-                latest_event_assignment_state,
                 active_count,
-                latest_event_launch_failure_count,
-                latest_event_suppressed_count,
                 stop_gate_count,
                 first_stop_gate_question,
                 queue_metrics,
                 latest_event_error,
-                latest_event_fallback_launch_recovered,
-                latest_event_fallback_launchers,
-                latest_event_subagent_fallback_available,
-                latest_event_subagent_prompt_roles,
                 latest_event_checkout_owner_state,
             ),
             "user_action": build_user_action(
                 fallback_state,
                 latest_event_dispatch_state or fallback_state,
-                ["wait for recent T0 launch lease"] if latest_event_suppressed_count else [],
-                latest_event_launch_failure_count,
+                [],
                 stop_gate_count,
                 completion_missing_list,
-                latest_event_assignment_state,
-                latest_event_assignment_role,
                 "",
                 latest_event_error,
-                latest_event_fallback_launch_recovered,
-                latest_event_fallback_launchers,
-                latest_event_stalled_recovery_count,
-                latest_event_subagent_fallback_available,
-                latest_event_subagent_prompt_roles,
                 latest_event_checkout_owner_state,
             ),
             "boundary": T0_PROGRESS_BOUNDARY,
@@ -1020,16 +794,10 @@ def report_progress(root: Path) -> dict[str, object]:
     latest_payload = latest if isinstance(latest, dict) else {}
     dispatch = latest_payload.get("dispatch", {})
     dispatch_payload = dispatch if isinstance(dispatch, dict) else {}
-    assignment = latest_payload.get("assignment", {})
-    assignment_payload = assignment if isinstance(assignment, dict) else {}
     queue_health = latest_payload.get("queue_health", {})
     queue_payload = queue_health if isinstance(queue_health, dict) else {}
-    session_probe = latest_payload.get("session_probe", {})
-    session_payload = session_probe if isinstance(session_probe, dict) else {}
     actions = latest_payload.get("actions", [])
     action_list = [str(action) for action in actions] if isinstance(actions, list) else []
-    launch_probe = latest_payload.get("launch_probe", {})
-    launch_probe_payload = launch_probe if isinstance(launch_probe, dict) else {}
     latest_event_payload = event_summary.get("latest_event", {})
     latest_event_payload = latest_event_payload if isinstance(latest_event_payload, dict) else {}
     checkout_owner = latest_payload.get("checkout_owner", {})
@@ -1045,66 +813,6 @@ def report_progress(root: Path) -> dict[str, object]:
         or latest_event_payload.get("checkout_owner_requested_id")
         or ""
     )
-    launch_probe_state = str(
-        launch_probe_payload.get("state") or latest_event_payload.get("launch_probe_state") or ""
-    )
-    launch_probe_recommended_backend = str(
-        launch_probe_payload.get("recommended_backend")
-        or latest_event_payload.get("launch_probe_recommended_backend")
-        or ""
-    )
-    launch_probe_reason = str(
-        launch_probe_payload.get("reason") or latest_event_payload.get("launch_probe_reason") or ""
-    )
-    suppressed_launches = latest_payload.get("suppressed_launches", [])
-    suppressed_launch_list: list[dict[str, object]] = []
-    if isinstance(suppressed_launches, list):
-        for item in suppressed_launches:
-            if not isinstance(item, dict):
-                continue
-            suppressed_launch_list.append(
-                {
-                    "role": str(item.get("role") or ""),
-                    "reason": str(item.get("reason") or ""),
-                    "remaining_seconds": item.get("remaining_seconds"),
-                }
-            )
-    stalled_recoveries_raw = latest_payload.get("stalled_recoveries", [])
-    stalled_recoveries = (
-        [item for item in stalled_recoveries_raw if isinstance(item, dict)]
-        if isinstance(stalled_recoveries_raw, list)
-        else []
-    )
-    stalled_recovery_count = len(stalled_recoveries)
-    executed_commands = latest_payload.get("executed_commands", [])
-    launch_failures: list[dict[str, object]] = []
-    if isinstance(executed_commands, list):
-        for item in executed_commands:
-            if not isinstance(item, dict):
-                continue
-            try:
-                returncode = int(item.get("returncode", 0))
-            except (TypeError, ValueError):
-                returncode = 0
-            if returncode == 0:
-                continue
-            launch_failures.append(
-                {
-                    "command": str(item.get("command") or ""),
-                    "returncode": returncode,
-                    "output": str(item.get("output") or ""),
-                }
-            )
-    fallback_attempts = latest_payload.get("fallback_launch_attempts", [])
-    fallback_attempt_list = fallback_attempts if isinstance(fallback_attempts, list) else []
-    fallback_launch_recovered = any(
-        bool(item.get("success")) for item in fallback_attempt_list if isinstance(item, dict)
-    )
-    fallback_launchers = [
-        str(item.get("launcher") or "")
-        for item in fallback_attempt_list
-        if isinstance(item, dict) and item.get("launcher")
-    ]
     subagent_fallback_summary = summarize_subagent_fallback(latest_payload.get("subagent_fallback", {}))
     subagent_fallback_available = bool(
         subagent_dispatch_packet_available
@@ -1134,30 +842,19 @@ def report_progress(root: Path) -> dict[str, object]:
         state = "complete"
         next_role = "T0"
         task = "none"
-    assignment_state = str(assignment_payload.get("state") or "none")
-    assignment_role = str(assignment_payload.get("role") or "")
-    assignment_task = str(assignment_payload.get("task") or "none")
-    assignment_reason = str(assignment_payload.get("reason") or "")
-    assignment_expected_id = str(assignment_payload.get("expected_assignment_id") or "")
-    assignment_pending_age_seconds = safe_int(assignment_payload.get("pending_age_seconds"), 0)
     error = str(latest_payload.get("error") or "")
     auto_mode = bool(latest_payload.get("auto_mode"))
     starter_mode = str(latest_payload.get("starter_mode") or "")
     starter_boundary = str(latest_payload.get("starter_boundary") or "")
     resume_config = latest_payload.get("resume_config", {})
     resume_config_payload = resume_config if isinstance(resume_config, dict) else {}
-    live_session_probe = read_live_session_probe(
-        root,
-        safe_int(resume_config_payload.get("stale_seconds"), 300),
-    )
-    effective_session_payload = live_session_probe if live_session_probe else session_payload
     t0_supervisor = build_t0_supervisor_freshness(snapshot, resume_config_payload)
     t0_supervisor_state = str(t0_supervisor.get("state") or "")
     try:
         active_count = int(queue_payload.get("active_count") or 0)
     except (TypeError, ValueError):
         active_count = 0
-    user_action_required = bool(stop_gate_count or launch_failures)
+    user_action_required = bool(stop_gate_count)
     queue_metrics = build_queue_metrics(queue_payload, next_role, user_action_required)
     resume_command = build_resume_command(
         root,
@@ -1176,33 +873,13 @@ def report_progress(root: Path) -> dict[str, object]:
         "goal": goal,
         "next_role": next_role,
         "task": task,
-        "assignment_state": assignment_state,
-        "assignment_role": assignment_role,
-        "assignment_task": assignment_task,
-        "assignment_reason": assignment_reason,
-        "assignment_expected_id": assignment_expected_id,
-        "assignment_pending_age_seconds": assignment_pending_age_seconds,
         "auto_mode": auto_mode,
         "starter_mode": starter_mode,
         "starter_boundary": starter_boundary,
         "active_count": active_count,
-        "session_probe_state": str(effective_session_payload.get("state") or ""),
-        "missing_roles": list(effective_session_payload.get("missing_roles", []))
-        if isinstance(effective_session_payload.get("missing_roles", []), list)
-        else [],
-        "stale_roles": list(effective_session_payload.get("stale_roles", []))
-        if isinstance(effective_session_payload.get("stale_roles", []), list)
-        else [],
-        "launch_failures": launch_failures,
-        "launch_failure_count": len(launch_failures),
-        "launch_probe_state": launch_probe_state,
-        "launch_probe_recommended_backend": launch_probe_recommended_backend,
-        "launch_probe_reason": launch_probe_reason,
         "checkout_owner_state": checkout_owner_state,
         "checkout_owner_id": checkout_owner_id,
         "checkout_owner_requested_id": checkout_owner_requested_id,
-        "fallback_launchers": fallback_launchers,
-        "fallback_launch_recovered": fallback_launch_recovered,
         "subagent_fallback_available": subagent_fallback_available,
         "subagent_fallback_kind": subagent_fallback_kind,
         "subagent_fallback_reason": subagent_fallback_reason,
@@ -1223,10 +900,6 @@ def report_progress(root: Path) -> dict[str, object]:
         "subagent_plan": subagent_plan,
         "subagent_spawn_request": subagent_spawn_request,
         **subagent_control,
-        "suppressed_launches": suppressed_launch_list,
-        "suppressed_launch_count": len(suppressed_launch_list),
-        "stalled_recoveries": stalled_recoveries,
-        "stalled_recovery_count": stalled_recovery_count,
         "stop_gates": stop_gate_list,
         "stop_gate_count": stop_gate_count,
         "decision_command": decision_command,
@@ -1249,36 +922,21 @@ def report_progress(root: Path) -> dict[str, object]:
             goal,
             next_role,
             task,
-            assignment_state,
             active_count,
-            len(launch_failures),
-            len(suppressed_launch_list),
             stop_gate_count,
             first_stop_gate_question,
             queue_metrics,
             error,
-            fallback_launch_recovered,
-            fallback_launchers,
-            subagent_fallback_available,
-            subagent_prompt_roles,
             checkout_owner_state,
         ),
         "user_action": build_user_action(
             state,
             str(dispatch_payload.get("state") or ""),
             action_list,
-            len(launch_failures),
             stop_gate_count,
             completion_missing_list,
-            assignment_state,
-            assignment_role,
             t0_supervisor_state,
             error,
-            fallback_launch_recovered,
-            fallback_launchers,
-            stalled_recovery_count,
-            subagent_fallback_available,
-            subagent_prompt_roles,
             checkout_owner_state,
         ),
         "actions": action_list,
@@ -1297,30 +955,15 @@ def format_text(payload: dict[str, object]) -> str:
     completion_missing_list = completion_missing if isinstance(completion_missing, list) else []
     latest_event = payload.get("latest_event", {})
     latest_event_payload = latest_event if isinstance(latest_event, dict) else {}
-    latest_event_failures = latest_event_payload.get("launch_failures", [])
-    latest_event_failure_list = (
-        latest_event_failures if isinstance(latest_event_failures, list) else []
-    )
     cold_resume = payload.get("cold_resume_readiness", {})
     cold_resume_payload = cold_resume if isinstance(cold_resume, dict) else {}
     cold_resume_missing = cold_resume_payload.get("missing_evidence", [])
     cold_resume_missing_list = cold_resume_missing if isinstance(cold_resume_missing, list) else []
-    latest_event_first_failure = (
-        latest_event_failure_list[0]
-        if latest_event_failure_list and isinstance(latest_event_failure_list[0], dict)
-        else {}
-    )
     lines = [
         f"state={payload['state']}",
         f"goal={payload['goal']}",
         f"next_role={payload['next_role']}",
         f"task={payload['task']}",
-        f"assignment_state={payload['assignment_state']}",
-        f"assignment_role={payload.get('assignment_role', '')}",
-        f"assignment_task={payload.get('assignment_task', '')}",
-        f"assignment_reason={payload.get('assignment_reason', '')}",
-        f"assignment_expected_id={payload.get('assignment_expected_id', '')}",
-        f"assignment_pending_age_seconds={payload.get('assignment_pending_age_seconds', 0)}",
         f"queue_metrics_active_count={metrics_payload.get('active_count', 0)}",
         f"queue_metrics_stalled_count={metrics_payload.get('stalled_count', 0)}",
         "queue_metrics_role_counts="
@@ -1344,27 +987,10 @@ def format_text(payload: dict[str, object]) -> str:
         f"latest_event_dispatch_state={latest_event_payload.get('dispatch_state', '')}",
         f"latest_event_next_role={latest_event_payload.get('next_role', '')}",
         f"latest_event_task={latest_event_payload.get('task', '')}",
-        f"latest_event_assignment_state={latest_event_payload.get('assignment_state', '')}",
-        f"latest_event_assignment_role={latest_event_payload.get('assignment_role', '')}",
-        f"latest_event_assignment_task={latest_event_payload.get('assignment_task', '')}",
-        f"latest_event_assignment_reason={latest_event_payload.get('assignment_reason', '')}",
-        f"latest_event_assignment_expected_id={latest_event_payload.get('assignment_expected_id', '')}",
-        f"latest_event_launch_failure_count={latest_event_payload.get('launch_failure_count', 0)}",
-        f"latest_event_launch_failure_command={latest_event_first_failure.get('command', '')}",
-        f"latest_event_launch_failure_returncode={latest_event_first_failure.get('returncode', '')}",
-        f"latest_event_launch_failure_output={latest_event_first_failure.get('output', '')}",
-        f"launch_probe_state={payload.get('launch_probe_state', '')}",
-        f"launch_probe_recommended_backend={payload.get('launch_probe_recommended_backend', '')}",
-        f"launch_probe_reason={payload.get('launch_probe_reason', '')}",
         f"checkout_owner_state={payload.get('checkout_owner_state', '')}",
         f"checkout_owner_id={payload.get('checkout_owner_id', '')}",
         f"checkout_owner_requested_id={payload.get('checkout_owner_requested_id', '')}",
-        f"latest_event_launch_probe_state={latest_event_payload.get('launch_probe_state', '')}",
-        f"latest_event_launch_probe_recommended_backend={latest_event_payload.get('launch_probe_recommended_backend', '')}",
         f"latest_event_checkout_owner_state={latest_event_payload.get('checkout_owner_state', '')}",
-        f"fallback_launch_recovered={payload.get('fallback_launch_recovered', False)}",
-        "fallback_launchers="
-        + ",".join(str(item) for item in payload.get("fallback_launchers", []) if item),
         f"subagent_fallback_available={payload.get('subagent_fallback_available', False)}",
         f"subagent_fallback_kind={payload.get('subagent_fallback_kind', '')}",
         f"subagent_fallback_reason={payload.get('subagent_fallback_reason', '')}",
@@ -1394,7 +1020,6 @@ def format_text(payload: dict[str, object]) -> str:
         "subagent_retry_commands="
         + " ; ".join(str(item) for item in payload.get("subagent_retry_commands", []) if item),
         f"latest_event_subagent_fallback_available={latest_event_payload.get('subagent_fallback_available', False)}",
-        f"stalled_recovery_count={payload.get('stalled_recovery_count', 0)}",
         f"latest_event_completion_ready={latest_event_payload.get('completion_ready', '')}",
         f"completion_ready={payload.get('completion_ready')}",
         f"completion_audit_state={completion_payload.get('state', '')}",

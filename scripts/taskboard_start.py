@@ -9,7 +9,6 @@ from typing import Optional
 
 from taskboard_loop import (
     append_event_log,
-    build_launch_probe,
     build_resume_config,
     default_event_log_file,
     default_state_file,
@@ -18,7 +17,7 @@ from taskboard_loop import (
     write_state_snapshot,
 )
 from taskboard_progress import build_resume_command
-from taskboard_t0 import DEFAULT_AGENT_TEMPLATE, default_target_dir, read_goal, write_runtime_goal
+from taskboard_t0 import default_target_dir, read_goal, write_runtime_goal
 
 
 STARTER_AUTO_BOUNDARY = (
@@ -60,34 +59,12 @@ def option_was_provided(argv: Optional[list[str]], option: str) -> bool:
 def build_interruption_payload(
     root: Path,
     goal: str,
-    launcher: str,
-    agent_template: str,
     stale_minutes: int,
-    stale_seconds: int,
     interval_seconds: int,
-    assignment_lease_seconds: int,
-    launch_lease_seconds: int,
     target_dir: Optional[Path],
     auto_mode: bool,
-    fallback_launchers: Optional[list[str]] = None,
-    agent_preflight_enabled: bool = True,
-    agent_preflight_command: Optional[str] = None,
-    backend_mode: str = "auto",
 ) -> dict[str, object]:
-    resume_config = build_resume_config(
-        launcher,
-        agent_template,
-        stale_minutes,
-        stale_seconds,
-        interval_seconds,
-        assignment_lease_seconds,
-        launch_lease_seconds,
-        target_dir,
-        fallback_launchers,
-        agent_preflight_enabled,
-        agent_preflight_command,
-        backend_mode,
-    )
+    resume_config = build_resume_config(stale_minutes, interval_seconds, target_dir)
     metadata = starter_metadata(auto_mode)
     return {
         "kind": "taskboard-t0-interruption",
@@ -101,23 +78,9 @@ def build_interruption_payload(
         "resume_command": build_resume_command(root, goal, "interrupted", 0, False, resume_config, auto_mode),
         "user_action": "Resume T0 with resume_command; do not manage T1/T2/T3 directly.",
         "dispatch": {"state": "interrupted", "next_role": "T0", "task": "none"},
-        "assignment": {
-            "state": "none",
-            "role": "T0",
-            "task": "none",
-            "assignment_id": "",
-            "reason": "t0-interrupted",
-        },
         "queue_health": {"state": "unknown", "active_count": 0},
-        "session_probe": {"state": "unknown", "missing_roles": [], "stale_roles": []},
         "stop_gate_report": {"stop_gate_count": 0, "stop_gates": []},
         "actions": ["resume T0 from the persisted interruption command"],
-        "target_files": [],
-        "planned_launch_commands": [],
-        "requested_launch_commands": [],
-        "launch_commands": [],
-        "suppressed_launches": [],
-        "executed_commands": [],
         **metadata,
     }
 
@@ -126,76 +89,28 @@ def build_config_error_payload(
     root: Path,
     goal: str,
     error: str,
-    launcher: str,
-    agent_template: str,
     stale_minutes: int,
-    stale_seconds: int,
     interval_seconds: int,
-    assignment_lease_seconds: int,
-    launch_lease_seconds: int,
     target_dir: Optional[Path],
     auto_mode: bool,
-    fallback_launchers: Optional[list[str]] = None,
-    agent_preflight_enabled: bool = True,
-    agent_preflight_command: Optional[str] = None,
-    backend_mode: str = "auto",
 ) -> dict[str, object]:
-    resume_config = build_resume_config(
-        launcher,
-        agent_template,
-        stale_minutes,
-        stale_seconds,
-        interval_seconds,
-        assignment_lease_seconds,
-        launch_lease_seconds,
-        target_dir,
-        fallback_launchers,
-        agent_preflight_enabled,
-        agent_preflight_command,
-        backend_mode,
-    )
     metadata = starter_metadata(auto_mode)
-    launch_probe = build_launch_probe(
-        launcher,
-        {
-            "enabled": agent_preflight_enabled,
-            "state": "config-error",
-            "reason": "agent-preflight-config-error",
-            "command": agent_preflight_command or agent_template or "",
-            "error": error,
-        },
-    )
     return {
         "kind": "taskboard-t0-config-error",
         "state": "config-error",
         "goal": goal,
         "error": error,
         "boundary": (
-            "T0 configuration error report: fix the T0 launcher/template configuration; "
+            "T0 configuration error report: fix the T0 supervisor configuration; "
             "do not ask the user to manage T1/T2/T3 directly."
         ),
-        "resume_config": resume_config,
+        "resume_config": build_resume_config(stale_minutes, interval_seconds, target_dir),
         "resume_command": "",
-        "user_action": "T0 configuration failed; fix T0 launcher configuration before resuming.",
+        "user_action": "T0 configuration failed; fix the T0 supervisor configuration before resuming.",
         "dispatch": {"state": "config-error", "next_role": "T0", "task": "none"},
-        "assignment": {
-            "state": "none",
-            "role": "T0",
-            "task": "none",
-            "assignment_id": "",
-            "reason": "t0-config-error",
-        },
         "queue_health": {"state": "unknown", "active_count": 0},
-        "session_probe": {"state": "unknown", "missing_roles": [], "stale_roles": []},
         "stop_gate_report": {"stop_gate_count": 0, "stop_gates": []},
-        "actions": ["fix T0 launcher configuration"],
-        "target_files": [],
-        "planned_launch_commands": [],
-        "requested_launch_commands": [],
-        "launch_commands": [],
-        "suppressed_launches": [],
-        "executed_commands": [],
-        "launch_probe": launch_probe,
+        "actions": ["fix T0 supervisor configuration"],
         **metadata,
     }
 
@@ -232,47 +147,6 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--root", default=".", help="Project root containing TASKBOARD files")
     parser.add_argument("--goal", help="User goal for T0")
     parser.add_argument(
-        "--backend",
-        choices=("auto", "terminal", "subagent", "inline"),
-        default="auto",
-        help=(
-            "T0 worker backend. auto uses native subagents for simple goals and "
-            "managed terminals for complex or explicitly isolated work."
-        ),
-    )
-    parser.add_argument(
-        "--launcher",
-        choices=("windows-terminal", "powershell", "tmux", "none"),
-        default="windows-terminal",
-        help="Managed role launcher. Defaults to Windows Terminal for one-terminal T0 startup.",
-    )
-    parser.add_argument(
-        "--fallback-launcher",
-        action="append",
-        choices=("windows-terminal", "powershell", "tmux"),
-        default=[],
-        help="Fallback launcher to try after the primary launcher fails. Repeat to set priority order.",
-    )
-    parser.add_argument(
-        "--agent-template",
-        default=DEFAULT_AGENT_TEMPLATE,
-        help="Agent command template for worker terminals. Supports {role}, {title}, {command}, {target}, {target_file}.",
-    )
-    parser.add_argument(
-        "--execute-launches",
-        action="store_true",
-        help="Actually launch/recover T1/T2/T3 role terminals. Without this, start runs as a dry orchestration check.",
-    )
-    parser.add_argument(
-        "--no-agent-preflight",
-        action="store_true",
-        help="Disable the worker agent command preflight before executing launcher commands.",
-    )
-    parser.add_argument(
-        "--agent-preflight-command",
-        help="Optional command T0 runs once before worker launches to verify agent CLI readiness.",
-    )
-    parser.add_argument(
         "--auto",
         action="store_true",
         help="One-command T0 automation mode. This is now the default unless --dry-run is set.",
@@ -288,9 +162,6 @@ def main(argv: Optional[list[str]] = None) -> int:
         help="Print one human-readable status line to stderr after each supervisor iteration.",
     )
     parser.add_argument("--stale-minutes", type=int, default=30)
-    parser.add_argument("--stale-seconds", type=int, default=300)
-    parser.add_argument("--assignment-lease-seconds", type=int, default=300)
-    parser.add_argument("--launch-lease-seconds", type=int, default=300)
     parser.add_argument("--checkout-owner-lease-seconds", type=int, default=1800)
     parser.add_argument("--interval-seconds", type=int, default=300)
     parser.add_argument("--iterations", type=int, default=1)
@@ -338,7 +209,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     )
     parser.add_argument(
         "--checkout-owner-id",
-        help="Optional stable top-level checkout owner id for launcher execution guard.",
+        help="Optional stable top-level checkout owner id for dispatch ownership guard.",
     )
     parser.add_argument("--format", choices=("text", "json"), default="text")
     args = parser.parse_args(argv)
@@ -354,7 +225,6 @@ def main(argv: Optional[list[str]] = None) -> int:
     )
     target_dir = None if args.no_target_files else Path(args.target_dir).resolve() if args.target_dir else default_target_dir(root)
     auto_mode = args.auto or not args.dry_run
-    execute_launches = args.execute_launches or auto_mode
     iterations = args.iterations
     if auto_mode and not option_was_provided(argv, "--iterations") and not args.forever:
         iterations = None
@@ -364,26 +234,16 @@ def main(argv: Optional[list[str]] = None) -> int:
             root,
             args.goal,
             args.stale_minutes,
-            args.stale_seconds,
-            args.launcher,
-            args.agent_template,
-            execute_launches,
             None if args.forever else iterations,
             args.interval_seconds,
-            args.assignment_lease_seconds,
             not args.no_stop_on_complete,
             state_file,
             target_dir,
-            args.launch_lease_seconds,
             event_log_file,
             not args.no_stop_on_stop_gate,
             starter_metadata(auto_mode),
-            args.fallback_launcher,
-            not args.no_agent_preflight,
-            args.agent_preflight_command,
             args.checkout_owner_id,
             args.checkout_owner_lease_seconds,
-            backend_mode=args.backend,
             progress=args.progress,
         )
         results = annotate_starter_mode(results, auto_mode)
@@ -396,19 +256,10 @@ def main(argv: Optional[list[str]] = None) -> int:
         payload = build_interruption_payload(
             root,
             effective_goal,
-            args.launcher,
-            args.agent_template,
             args.stale_minutes,
-            args.stale_seconds,
             args.interval_seconds,
-            args.assignment_lease_seconds,
-            args.launch_lease_seconds,
             target_dir,
             auto_mode,
-            args.fallback_launcher,
-            not args.no_agent_preflight,
-            args.agent_preflight_command,
-            args.backend,
         )
         persist_interruption_payload(
             state_file,
@@ -430,19 +281,10 @@ def main(argv: Optional[list[str]] = None) -> int:
             root,
             effective_goal,
             str(exc),
-            args.launcher,
-            args.agent_template,
             args.stale_minutes,
-            args.stale_seconds,
             args.interval_seconds,
-            args.assignment_lease_seconds,
-            args.launch_lease_seconds,
             target_dir,
             auto_mode,
-            args.fallback_launcher,
-            not args.no_agent_preflight,
-            args.agent_preflight_command,
-            args.backend,
         )
         persist_interruption_payload(
             state_file,

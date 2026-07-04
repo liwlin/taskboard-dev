@@ -95,8 +95,6 @@ def collect_acceptance(root: Path) -> dict[str, object]:
             "goal": progress.get("goal"),
             "next_role": next_role,
             "task": task,
-            "assignment_state": progress.get("assignment_state"),
-            "assignment_role": progress.get("assignment_role"),
             "auto_mode": progress.get("auto_mode"),
             "starter_mode": starter_mode,
             "checkout_owner_state": progress.get("checkout_owner_state"),

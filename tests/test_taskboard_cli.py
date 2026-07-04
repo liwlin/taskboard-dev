@@ -173,128 +173,6 @@ class TaskboardCliTest(unittest.TestCase):
         self.assertEqual(payload["to"], "TASK-009.v2.T2-待审核方案.md")
         self.assertTrue(payload["version_bumped"])
 
-    def write_session_heartbeat(self, root: Path, role: str, pid: int, last_seen: float) -> Path:
-        sessions = root / ".taskboard" / "sessions"
-        sessions.mkdir(parents=True, exist_ok=True)
-        path = sessions / f"taskboard-{role}.json"
-        path.write_text(
-            json.dumps({"role": role, "status": "launched", "pid": pid, "last_seen": last_seen}),
-            encoding="utf-8",
-        )
-        return path
-
-    def backdate(self, path: Path, seconds: int) -> None:
-        old = time.time() - seconds
-        os.utime(path, (old, old))
-
-    def test_recover_refuses_relaunch_while_worker_shows_fresh_activity(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "docs" / "taskboard").mkdir(parents=True)
-            self.run_cli(root, "alive", "T1")
-
-            _, stdout = self.run_cli(root, "recover", "T1")
-            payload = json.loads(stdout)
-
-        self.assertEqual(payload["kind"], "taskboard-recover")
-        self.assertEqual(payload["state"], "active")
-        self.assertEqual(payload["action"], "reissue-target")
-        self.assertFalse(payload["relaunch_allowed"])
-        self.assertIn("alive-marker", payload["fresh_signals"])
-        self.assertIn("never kills a process", payload["boundary"])
-
-    def test_recover_classifies_absent_process_as_exited_not_identity_mismatch(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "docs" / "taskboard").mkdir(parents=True)
-            dead = subprocess.Popen([sys.executable, "-c", "pass"])
-            dead.wait()
-            self.write_session_heartbeat(root, "T1", dead.pid, time.time() - 3600)
-
-            _, stdout = self.run_cli(root, "recover", "T1")
-            payload = json.loads(stdout)
-
-        self.assertEqual(payload["state"], "exited")
-        self.assertEqual(payload["action"], "relaunch")
-        self.assertTrue(payload["relaunch_allowed"])
-        self.assertEqual(payload["evidence"]["pid_state"], "exited")
-
-    def test_recover_waits_when_signals_stale_but_process_still_running(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "docs" / "taskboard").mkdir(parents=True)
-            self.write_session_heartbeat(root, "T1", os.getpid(), time.time() - 3600)
-
-            _, stdout = self.run_cli(root, "recover", "T1")
-            payload = json.loads(stdout)
-
-        self.assertEqual(payload["state"], "stale-but-running")
-        self.assertEqual(payload["action"], "wait-then-recheck")
-        self.assertFalse(payload["relaunch_allowed"])
-        self.assertEqual(payload["recheck_after_seconds"], 30)
-
-    def test_recover_allows_relaunch_when_worker_left_no_signals(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "docs" / "taskboard").mkdir(parents=True)
-
-            _, stdout = self.run_cli(root, "recover", "T2")
-            payload = json.loads(stdout)
-
-        self.assertEqual(payload["state"], "stale")
-        self.assertEqual(payload["action"], "relaunch")
-        self.assertTrue(payload["relaunch_allowed"])
-        self.assertEqual(payload["evidence"]["pid_state"], "unknown")
-
-    def test_launch_probe_recommends_subagent_when_agent_spawn_is_refused(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-
-            _, stdout = self.run_cli(
-                root,
-                "launch-probe",
-                "--launcher",
-                "windows-terminal",
-                "--agent-template",
-                f'"{sys.executable}" --version',
-                "--agent-preflight-command",
-                (
-                    f'"{sys.executable}" -c '
-                    '"import sys; print(\'Failed to authenticate. API Error: 403 Request not allowed\'); sys.exit(7)"'
-                ),
-            )
-            payload = json.loads(stdout)
-
-        self.assertEqual(payload["kind"], "taskboard-launch-probe")
-        self.assertEqual(payload["state"], "spawn-refused")
-        self.assertEqual(payload["recommended_backend"], "subagent")
-        self.assertEqual(payload["agent_preflight"]["state"], "spawn-refused")
-        self.assertIn("API Error: 403", payload["agent_preflight"]["output"])
-        self.assertIn("native subagent", payload["user_action"])
-        self.assertIn("do not ask the user to manage T1/T2/T3", payload["boundary"])
-
-    def test_launch_probe_recommends_terminal_when_agent_preflight_passes(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-
-            _, stdout = self.run_cli(
-                root,
-                "launch-probe",
-                "--launcher",
-                "windows-terminal",
-                "--agent-template",
-                f'"{sys.executable}" --version',
-                "--agent-preflight-command",
-                f'"{sys.executable}" -c "print(\'ok\')"',
-            )
-            payload = json.loads(stdout)
-
-        self.assertEqual(payload["kind"], "taskboard-launch-probe")
-        self.assertEqual(payload["state"], "ready")
-        self.assertEqual(payload["recommended_backend"], "terminal")
-        self.assertEqual(payload["agent_preflight"]["state"], "passed")
-        self.assertIn("T0-managed terminal launcher", payload["user_action"])
-
     def test_subagent_plan_rejects_stale_goal_packet(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -329,8 +207,7 @@ class TaskboardCliTest(unittest.TestCase):
         self.assertEqual(payload["kind"], "taskboard-stall")
         self.assertEqual(payload["stalled_count"], 1)
         self.assertEqual(payload["stalled_tasks"][0]["task"], "TASK-001.v1.T3-待执行.md")
-        self.assertEqual(payload["stalled_tasks"][0]["role_liveness_state"], "missing")
-        self.assertEqual(payload["stalled_tasks"][0]["action_kind"], "recover-worker")
+        self.assertEqual(payload["stalled_tasks"][0]["action_kind"], "redispatch-role")
         self.assertFalse((root / ".taskboard" / "t0" / "latest.json").exists())
 
     def test_decide_wraps_stop_gate_decision(self):

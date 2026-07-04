@@ -47,17 +47,21 @@ def make_complete_live_milestone(root: Path) -> None:
         "completion_audit": {"state": "complete-ready", "completion_ready": True},
         "checkout_owner": {"state": "owned", "owner_id": "t0-live-owner"},
     })
+    write_json(root / ".taskboard" / "t0" / "subagents.json", {
+        "kind": "taskboard-subagent-dispatch-state",
+        "version": 1,
+        "roles": {
+            role: {
+                "role": role,
+                "agent_id": f"live-agent-{role.lower()}-a7f4",
+                "status": "completed",
+                "summary": f"{role} finished its T0-managed responsibility",
+                "completed_at": "2026-06-11T12:00:00Z",
+            }
+            for role in ("T1", "T2", "T3")
+        },
+    })
     for role in ("T1", "T2", "T3"):
-        write_json(root / ".taskboard" / "sessions" / f"taskboard-{role}.json", {
-            "kind": "taskboard-session-heartbeat",
-            "role": role,
-            "agent_id": f"live-agent-{role.lower()}-a7f4",
-            "status": "completed",
-            "task": "TASK-001.v1.done.md",
-            "assignment_id": f"{role}:TASK-001.v1.done.md",
-            "summary": f"{role} finished its T0-managed responsibility",
-            "updated_at": "2026-06-11T12:00:00Z",
-        })
         (root / ".taskboard" / "alive").mkdir(parents=True, exist_ok=True)
         (root / ".taskboard" / "alive" / role).write_text("alive\n", encoding="utf-8")
     append_event(root, {
@@ -65,10 +69,8 @@ def make_complete_live_milestone(root: Path) -> None:
         "state": "dispatch",
         "auto_mode": True,
         "starter_mode": "auto",
-        "assignment_role": "T1",
-        "assignment_task": "TASK-001.v1.T1-plan.md",
-        "executed_command_count": 3,
-        "launch_probe_recommended_backend": "terminal",
+        "next_role": "T1",
+        "task": "TASK-001.v1.T1-plan.md",
     })
     append_event(root, {
         "kind": "taskboard-t0-supervisor-event",
@@ -77,8 +79,8 @@ def make_complete_live_milestone(root: Path) -> None:
         "starter_mode": "auto",
         "completion_ready": True,
         "completion_audit_state": "complete-ready",
-        "assignment_role": "T3",
-        "assignment_task": "TASK-001.v1.T3-implement.md",
+        "next_role": "T3",
+        "task": "TASK-001.v1.T3-implement.md",
     })
 
 
@@ -125,7 +127,7 @@ class TaskboardLiveMilestoneAcceptanceTest(unittest.TestCase):
                 "state": "dispatch",
                 "auto_mode": True,
                 "starter_mode": "e2e-smoke",
-                "assignment_role": "T1",
+                "next_role": "T1",
             })
 
             returncode, payload = self.run_acceptance(root)
@@ -142,10 +144,10 @@ class TaskboardLiveMilestoneAcceptanceTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             make_complete_live_milestone(root)
-            session = root / ".taskboard" / "sessions" / "taskboard-T3.json"
-            payload = json.loads(session.read_text(encoding="utf-8"))
-            payload["agent_id"] = "smoke-agent-t3"
-            session.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+            dispatch_state = root / ".taskboard" / "t0" / "subagents.json"
+            payload = json.loads(dispatch_state.read_text(encoding="utf-8"))
+            payload["roles"]["T3"]["agent_id"] = "smoke-agent-t3"
+            dispatch_state.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
             append_event(root, {
                 "kind": "taskboard-t0-supervisor-event",
                 "state": "conflict",

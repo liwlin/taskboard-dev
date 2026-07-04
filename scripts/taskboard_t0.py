@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Build the T0 terminal orchestration plan for TASKBOARD."""
+"""Build the T0 subagent orchestration plan for TASKBOARD."""
 
 from argparse import ArgumentParser
 from pathlib import Path
 import json
 import re
-import shlex
 import sys
 import time
 from typing import Optional
@@ -21,10 +20,9 @@ ROLE_LABELS = {
     "T3": "executor",
 }
 
-DEFAULT_AGENT_TEMPLATE = 'claude --taskboard-target-file "{target_file}"'
 SCRIPT_DIR = Path(__file__).resolve().parent
 TASK_ID_RE = re.compile(r"TASK-(\d+)")
-BACKEND_MODES = ("auto", "terminal", "subagent", "inline")
+BACKEND_MODES = ("auto", "subagent")
 
 TERMINAL_BACKEND_INDICATORS = (
     "terminal",
@@ -489,13 +487,9 @@ def build_session(
     root_arg = f'"{root}"'
     alive_command = markdown_python_command("taskboard.py", "--root", root_arg, "alive", role)
     cycle_command = markdown_python_command("taskboard.py", "--root", root_arg, "cycle", role, "--sleep-seconds", "120")
-    heartbeat_command = markdown_python_command("taskboard_sessions.py", "--root", root_arg, "heartbeat", "--role", role)
-    if role == next_role and task_name != "none":
-        heartbeat_command += f" --task {task_name} --assignment-id {role}:{task_name}"
     heartbeat = (
         f"Worker cycle command: run `{cycle_command}` at the start of each worker cycle and follow its `action` field.\n"
-        f"Liveness marker: run `{alive_command}` at the start of each worker cycle.\n"
-        f"Assignment heartbeat: run `{heartbeat_command}` when handling a concrete TASK and after each TASKBOARD handoff."
+        f"Liveness marker: run `{alive_command}` at the start of each worker cycle."
     )
     other_roles = "/".join(item for item in ("T0", "T1", "T2", "T3") if item != role)
     role_contract = (
@@ -504,7 +498,7 @@ def build_session(
         "managed_by: T0\n"
         f"- Execute only {role} responsibilities; do not execute {other_roles} responsibilities.\n"
         "- do not rely on another role's chat context; use this target file, TASKBOARD filenames, stable docs, history, and HANDOFF only.\n"
-        "- Write the liveness marker before work and refresh assignment heartbeat after TASKBOARD handoff using the commands above.\n"
+        "- Write the liveness marker before work using the command above.\n"
         "- Return work through TASKBOARD filename state transitions; do not ask the user to manage routine T1/T2/T3 flow."
     )
     loop_contract = (
@@ -512,7 +506,7 @@ def build_session(
         f"- Start every loop with `{cycle_command}`; if it returns `idle-recheck`, do not exit.\n"
         f"- Continue cycling this role while unblocked {role} work is available; after each TASKBOARD handoff, check again before yielding.\n"
         "- At each cycle, re-read TASKBOARD filenames and stable docs instead of relying on prior chat context.\n"
-        "- Always refresh your heartbeat at the start of each cycle: liveness marker first, then assignment heartbeat after each TASKBOARD handoff.\n"
+        "- Always refresh your liveness marker at the start of each cycle.\n"
         f"- Do not stop after one action if more {role} work is available; keep advancing the role queue under T0 management.\n"
         "Idle recheck contract:\n"
         "- Do not terminate just because this role queue is empty; an empty queue is an idle state, not completion.\n"
@@ -586,349 +580,6 @@ def write_role_target_files(sessions: list[dict[str, str]]) -> list[dict[str, ob
     return target_files
 
 
-def role_launch_script_file(session: dict[str, str]) -> Optional[Path]:
-    target_file = session.get("target_file")
-    title = session.get("title")
-    if not target_file or not title:
-        return None
-    return Path(str(target_file)).with_name(f"{title}.launch.ps1")
-
-
-def default_claude_pointer_prompt(session: dict[str, str]) -> str:
-    role = session.get("role") or ""
-    return f"/loop 2m /taskboard-dev {role}"
-
-
-def write_default_claude_launch_script(root: Path, session: dict[str, str]) -> Path:
-    target_file = session.get("target_file")
-    launch_script = role_launch_script_file(session)
-    if not target_file or launch_script is None:
-        raise ValueError(
-            "default Claude launcher requires target files; enable target files or use a custom agent-template"
-        )
-    prompt = default_claude_pointer_prompt(session)
-    role = str(session.get("role") or "").upper()
-    title = powershell_single_quote(str(session.get("title") or "taskboard-worker"))
-    taskboard_script = powershell_single_quote(str(bundled_script("taskboard.py")))
-    sessions_script = powershell_single_quote(str(bundled_script("taskboard_sessions.py")))
-    pause_file = powershell_single_quote(f".taskboard\\pause\\{role}")
-    fault_file = powershell_single_quote(f".taskboard\\t0\\launch-fault-{role}.json")
-    fault_json = (
-        '{"kind":"taskboard-launch-fault","role":"' + role + '","reason":"agent-fast-exit-loop","fast_exits":3}'
-    )
-    body = "\n".join(
-        [
-            "$ErrorActionPreference = 'Stop'",
-            "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8",
-            f"Set-Location -LiteralPath {powershell_single_quote(str(root))}",
-            "Get-ChildItem Env: | Where-Object { $_.Name -like 'CLAUDE*' } | ForEach-Object { Remove-Item -LiteralPath \"Env:$($_.Name)\" -ErrorAction SilentlyContinue }",
-            "$gitBashCandidates = @('D:\\Apps\\Git\\bin\\bash.exe', 'C:\\Program Files\\Git\\bin\\bash.exe', 'C:\\Program Files (x86)\\Git\\bin\\bash.exe')",
-            "foreach ($candidate in $gitBashCandidates) { if (Test-Path -LiteralPath $candidate) { $env:CLAUDE_CODE_GIT_BASH_PATH = $candidate; break } }",
-            f"$env:TASKBOARD_TARGET_FILE = {powershell_single_quote(str(target_file))}",
-            "# Worker loop must read the UTF-8 target file from TASKBOARD_TARGET_FILE before role work.",
-            "# Supervised worker loop: the agent is restarted after every exit until a",
-            "# machine-decidable gate fires (goal-complete sentinel, user pause marker,",
-            "# or repeated fast exits). Cancelling /loop or crashing costs one restart",
-            "# cycle instead of permanently killing the worker terminal.",
-            "$agentCommand = if ($env:TASKBOARD_AGENT_CMD) { $env:TASKBOARD_AGENT_CMD } else { 'claude' }",
-            "$restartDelaySeconds = if ($env:TASKBOARD_RESTART_DELAY_SECONDS) { [int]$env:TASKBOARD_RESTART_DELAY_SECONDS } else { 5 }",
-            "$fastExitCount = 0",
-            "while ($true) {",
-            f"  & python {taskboard_script} --root . alive {role} | Out-Null",
-            f"  & python {sessions_script} --root . heartbeat --role {role} --status launched | Out-Null",
-            "  $startedAt = Get-Date",
-            "  $prompt = @'",
-            prompt,
-            "'@",
-            f"  & $agentCommand --name {title} --dangerously-skip-permissions $prompt",
-            "  $elapsedSeconds = ((Get-Date) - $startedAt).TotalSeconds",
-            f"  & python {taskboard_script} --root . cycle {role} --gate | Out-Null",
-            "  if ($LASTEXITCODE -eq 10) { break }",
-            f"  if (Test-Path -LiteralPath {pause_file}) {{ break }}",
-            "  if ($elapsedSeconds -lt 60) { $fastExitCount += 1 } else { $fastExitCount = 0 }",
-            "  if ($fastExitCount -ge 3) {",
-            "    New-Item -ItemType Directory -Force -Path '.taskboard\\t0' | Out-Null",
-            f"    Set-Content -LiteralPath {fault_file} -Value {powershell_single_quote(fault_json)}",
-            "    break",
-            "  }",
-            "  Start-Sleep -Seconds $restartDelaySeconds",
-            "}",
-            "",
-        ]
-    )
-    launch_script.parent.mkdir(parents=True, exist_ok=True)
-    launch_script.write_text(body, encoding="utf-8")
-    return launch_script
-
-
-def t0_supervisor_launch_script_file(target_dir: Path) -> Path:
-    return target_dir / "taskboard-T0-supervisor.launch.ps1"
-
-
-def write_t0_supervisor_launch_script(root: Path, target_dir: Path) -> Path:
-    """Write the resident T0 supervisor script for the terminal backend.
-
-    The supervisor keeps `taskboard_start.py` running so stale or missing
-    workers are recovered by machine instead of by the user. The goal is read
-    from .taskboard/t0/goal.json at runtime; it is deliberately not baked into
-    the script so a restart cannot resurrect a superseded goal.
-    """
-    start_script = powershell_single_quote(str(bundled_script("taskboard_start.py")))
-    script_path = t0_supervisor_launch_script_file(target_dir)
-    fault_json = (
-        '{"kind":"taskboard-launch-fault","role":"T0-supervisor",'
-        '"reason":"supervisor-fast-exit-loop","fast_exits":3}'
-    )
-    body = "\n".join(
-        [
-            "$ErrorActionPreference = 'Stop'",
-            "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8",
-            f"Set-Location -LiteralPath {powershell_single_quote(str(root))}",
-            "# Resident T0 supervisor loop. Exit codes from taskboard_start.py:",
-            "# 0=goal complete, 2=config error, 3=stop gate pending, 4=needs goal, 130=interrupted.",
-            "# Stop gates keep the supervisor resident (recheck every 60s) so it resumes",
-            "# automatically after the user records a decision.",
-            "$supervisorCommand = if ($env:TASKBOARD_SUPERVISOR_CMD) { $env:TASKBOARD_SUPERVISOR_CMD } else { 'python' }",
-            "$restartDelaySeconds = if ($env:TASKBOARD_RESTART_DELAY_SECONDS) { [int]$env:TASKBOARD_RESTART_DELAY_SECONDS } else { 5 }",
-            "$stopGateRecheckSeconds = if ($env:TASKBOARD_STOP_GATE_RECHECK_SECONDS) { [int]$env:TASKBOARD_STOP_GATE_RECHECK_SECONDS } else { 60 }",
-            "$fastExitCount = 0",
-            "while ($true) {",
-            "  $startedAt = Get-Date",
-            f"  & $supervisorCommand {start_script} --root . --progress --checkout-owner-id taskboard-t0-supervisor",
-            "  $code = $LASTEXITCODE",
-            "  if ($code -eq 0 -or $code -eq 2 -or $code -eq 4 -or $code -eq 130) { break }",
-            "  if (Test-Path -LiteralPath '.taskboard\\pause\\T0') { break }",
-            "  if ($code -eq 3) { $fastExitCount = 0; Start-Sleep -Seconds $stopGateRecheckSeconds; continue }",
-            "  $elapsedSeconds = ((Get-Date) - $startedAt).TotalSeconds",
-            "  if ($elapsedSeconds -lt 60) { $fastExitCount += 1 } else { $fastExitCount = 0 }",
-            "  if ($fastExitCount -ge 3) {",
-            "    New-Item -ItemType Directory -Force -Path '.taskboard\\t0' | Out-Null",
-            f"    Set-Content -LiteralPath '.taskboard\\t0\\launch-fault-T0-supervisor.json' -Value {powershell_single_quote(fault_json)}",
-            "    break",
-            "  }",
-            "  Start-Sleep -Seconds $restartDelaySeconds",
-            "}",
-            "",
-        ]
-    )
-    script_path.parent.mkdir(parents=True, exist_ok=True)
-    script_path.write_text(body, encoding="utf-8")
-    return script_path
-
-
-def build_supervisor_launch_command(root: Path, script_path: Path, launcher: str) -> str:
-    root_text = str(root)
-    if launcher == "windows-terminal":
-        return (
-            "wt -w taskboard new-tab "
-            '--title "taskboard-T0-supervisor" '
-            f"-d {powershell_quote(root_text)} "
-            "powershell -NoExit -ExecutionPolicy Bypass "
-            f"-File {powershell_quote(str(script_path))}"
-        )
-    if launcher == "powershell":
-        return (
-            "Start-Process powershell "
-            f"-WorkingDirectory {powershell_quote(root_text)} "
-            "-ArgumentList '-NoExit','-ExecutionPolicy','Bypass','-File',"
-            f"{powershell_single_quote(str(script_path))}"
-        )
-    return ""
-
-
-def launcher_needs_target_files(launcher: str, agent_template: Optional[str]) -> bool:
-    return launcher != "none" and bool(agent_template and "{target_file}" in agent_template)
-
-
-def powershell_quote(value: str) -> str:
-    escaped = value.replace("`", "``").replace('"', '`"').replace("$", "`$")
-    return f'"{escaped}"'
-
-
-def powershell_single_quote(value: str) -> str:
-    return "'" + value.replace("'", "''") + "'"
-
-
-def render_agent_command(session: dict[str, str], agent_template: Optional[str]) -> str:
-    if not agent_template:
-        target = session["target"].replace("\n", "`n")
-        return f"Write-Host {powershell_quote(target)}"
-    if "{target_file}" in agent_template and not session.get("target_file"):
-        raise ValueError(
-            "agent-template references {target_file}, but target files are disabled; "
-            "enable target files or use {target}"
-        )
-    if agent_template == DEFAULT_AGENT_TEMPLATE:
-        prompt = default_claude_pointer_prompt(session)
-        role = str(session.get("role") or "").upper()
-        return (
-            "Get-ChildItem Env: | Where-Object { $_.Name -like 'CLAUDE*' } | ForEach-Object { Remove-Item -LiteralPath \"Env:$($_.Name)\" -ErrorAction SilentlyContinue }; "
-            "$gitBashCandidates = @('D:\\Apps\\Git\\bin\\bash.exe', 'C:\\Program Files\\Git\\bin\\bash.exe', 'C:\\Program Files (x86)\\Git\\bin\\bash.exe'); "
-            "foreach ($candidate in $gitBashCandidates) { if (Test-Path -LiteralPath $candidate) { $env:CLAUDE_CODE_GIT_BASH_PATH = $candidate; break } }; "
-            f"$env:TASKBOARD_TARGET_FILE = {powershell_single_quote(str(session.get('target_file') or ''))}; "
-            f"& python {powershell_single_quote(str(bundled_script('taskboard.py')))} --root . alive {role} | Out-Null; "
-            f"& python {powershell_single_quote(str(bundled_script('taskboard_sessions.py')))} --root . heartbeat --role {role} --status launched | Out-Null; "
-            f"$prompt = {powershell_single_quote(prompt)}; "
-            f"& claude --name {powershell_single_quote(str(session.get('title') or 'taskboard-worker'))} --dangerously-skip-permissions $prompt"
-        )
-
-    compact_target = " ".join(session["target"].splitlines())
-    return agent_template.format(
-        role=session["role"],
-        title=session["title"],
-        command=session["command"],
-        target=compact_target,
-        target_file=session.get("target_file", ""),
-    )
-
-
-def write_manual_windows_launch_scripts(
-    root: Path,
-    sessions: list[dict[str, str]],
-    agent_template: Optional[str],
-    script_dir: Optional[Path] = None,
-) -> dict[str, object]:
-    if not sessions:
-        return {}
-
-    output_dir = script_dir or root / ".taskboard"
-    output_dir.mkdir(parents=True, exist_ok=True)
-    launch_role = output_dir / "launch-role.ps1"
-    open_tabs = output_dir / "open-tabs.ps1"
-    role_commands = []
-    roles = []
-    for session in sessions:
-        role = str(session.get("role") or "")
-        if role not in {"T1", "T2", "T3"}:
-            continue
-        command = render_agent_command(session, agent_template)
-        roles.append(role)
-        role_commands.append(f"  {powershell_single_quote(role)} = {powershell_single_quote(command)}")
-
-    if not role_commands:
-        return {}
-
-    launch_role_body = "\n".join(
-        [
-            "param(",
-            "  [Parameter(Mandatory=$true)]",
-            "  [ValidateSet('T1','T2','T3')]",
-            "  [string]$Role",
-            ")",
-            "$ErrorActionPreference = 'Stop'",
-            "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8",
-            f"Set-Location -LiteralPath {powershell_single_quote(str(root))}",
-            "$commands = @{",
-            *role_commands,
-            "}",
-            "Write-Host \"Starting taskboard-$Role\"",
-            "# Supervised worker loop: restart the agent until a machine-decidable gate fires.",
-            "$restartDelaySeconds = if ($env:TASKBOARD_RESTART_DELAY_SECONDS) { [int]$env:TASKBOARD_RESTART_DELAY_SECONDS } else { 5 }",
-            "$fastExitCount = 0",
-            "while ($true) {",
-            "  $startedAt = Get-Date",
-            "  Invoke-Expression $commands[$Role]",
-            "  $elapsedSeconds = ((Get-Date) - $startedAt).TotalSeconds",
-            f"  & python {powershell_single_quote(str(bundled_script('taskboard.py')))} --root . cycle $Role --gate | Out-Null",
-            "  if ($LASTEXITCODE -eq 10) { break }",
-            "  if (Test-Path -LiteralPath \".taskboard\\pause\\$Role\") { break }",
-            "  if ($elapsedSeconds -lt 60) { $fastExitCount += 1 } else { $fastExitCount = 0 }",
-            "  if ($fastExitCount -ge 3) {",
-            "    New-Item -ItemType Directory -Force -Path '.taskboard\\t0' | Out-Null",
-            "    Set-Content -LiteralPath \".taskboard\\t0\\launch-fault-$Role.json\" -Value ('{\"kind\":\"taskboard-launch-fault\",\"role\":\"' + $Role + '\",\"reason\":\"agent-fast-exit-loop\",\"fast_exits\":3}')",
-            "    break",
-            "  }",
-            "  Start-Sleep -Seconds $restartDelaySeconds",
-            "}",
-            "",
-        ]
-    )
-    launch_role.write_text(launch_role_body, encoding="utf-8")
-
-    open_tab_lines = [
-        "$ErrorActionPreference = 'Stop'",
-        "$script = Join-Path $PSScriptRoot 'launch-role.ps1'",
-    ]
-    for role in roles:
-        open_tab_lines.append(
-            "wt -w taskboard new-tab "
-            f"--title taskboard-{role} "
-            f"-d {powershell_single_quote(str(root))} "
-            "powershell -NoExit -ExecutionPolicy Bypass -File $script "
-            f"-Role {role}"
-        )
-    open_tabs.write_text("\n".join(open_tab_lines) + "\n", encoding="utf-8")
-    return {
-        "kind": "taskboard-user-owned-windows-launch-scripts",
-        "open_tabs": str(open_tabs),
-        "launch_role": str(launch_role),
-        "roles": roles,
-        "user_command": f'powershell -ExecutionPolicy Bypass -File "{open_tabs}"',
-    }
-
-
-def build_launch_commands(
-    root: Path,
-    sessions: list[dict[str, str]],
-    launcher: str,
-    agent_template: Optional[str],
-) -> list[str]:
-    if launcher == "none" or not sessions:
-        return []
-
-    commands = []
-    root_text = str(root)
-    for index, session in enumerate(sessions):
-        if agent_template == DEFAULT_AGENT_TEMPLATE and launcher in {"windows-terminal", "powershell"}:
-            launch_script = write_default_claude_launch_script(root, session)
-            if launcher == "windows-terminal":
-                commands.append(
-                    "wt -w taskboard new-tab "
-                    f"--title {powershell_quote(session['title'])} "
-                    f"-d {powershell_quote(root_text)} "
-                    "powershell -NoExit -ExecutionPolicy Bypass "
-                    f"-File {powershell_quote(str(launch_script))}"
-                )
-            else:
-                commands.append(
-                    "Start-Process powershell "
-                    f"-WorkingDirectory {powershell_quote(root_text)} "
-                    "-ArgumentList '-NoExit','-ExecutionPolicy','Bypass','-File',"
-                    f"{powershell_single_quote(str(launch_script))}"
-                )
-            continue
-
-        agent_command = render_agent_command(session, agent_template)
-        if launcher == "windows-terminal":
-            commands.append(
-                "wt -w taskboard new-tab "
-                f"--title {powershell_quote(session['title'])} "
-                f"-d {powershell_quote(root_text)} "
-                f"powershell -NoExit -Command {powershell_quote(agent_command)}"
-            )
-        elif launcher == "powershell":
-            commands.append(
-                "Start-Process powershell "
-                f"-WorkingDirectory {powershell_quote(root_text)} "
-                f"-ArgumentList '-NoExit','-Command',{powershell_quote(agent_command)}"
-            )
-        elif launcher == "tmux":
-            shell_command = f"cd {shlex.quote(root_text)} && {agent_command}"
-            if index == 0:
-                commands.append(
-                    "tmux new-session -d -s taskboard "
-                    f"-n {session['title']} {shlex.quote(shell_command)}"
-                )
-            else:
-                commands.append(
-                    "tmux new-window -t taskboard "
-                    f"-n {session['title']} {shlex.quote(shell_command)}"
-                )
-        else:
-            raise ValueError(f"unknown launcher: {launcher}")
-    return commands
-
-
 def build_session_manifest(
     state: str,
     next_role: str,
@@ -951,38 +602,21 @@ def build_session_manifest(
         "sync_contract": "TASKBOARD filenames + stable context files + history/HANDOFF; no shared chat context",
         "health_checks": [
             markdown_python_command(
-                "taskboard_sessions.py", "--root", ".", "probe", "--stale-seconds", "300", "--goal", '"<user goal>"'
-            ),
-            markdown_python_command(
                 "taskboard_health.py", "--root", ".", "--stale-minutes", "30", "--goal", '"<user goal>"'
             ),
             markdown_python_command("taskboard_next.py", "--role", "T0", "--root", "."),
-            "check managed terminal titles: taskboard-T1, taskboard-T2, taskboard-T3",
             "check docs/taskboard/TASK-*.T*.md mtime for stalled work",
         ],
     }
 
 
 def build_backend(mode: str) -> dict[str, str]:
-    if mode == "subagent":
-        return {
-            "kind": "taskboard-subagent-backend",
-            "mode": "subagent",
-            "isolation": "native-subagent-context",
-            "boundary": "T0 dispatches isolated worker prompts; T0 does not execute T1/T2/T3 work.",
-        }
-    if mode == "inline":
-        return {
-            "kind": "taskboard-inline-backend",
-            "mode": "inline",
-            "isolation": "role-boundary-reset",
-            "boundary": "Compatibility fallback only; enforce role boundaries before each role switch.",
-        }
+    del mode
     return {
-        "kind": "taskboard-terminal-backend",
-        "mode": "terminal",
-        "isolation": "managed-terminal-context",
-        "boundary": "T0 launches or recovers separate managed worker terminals.",
+        "kind": "taskboard-subagent-backend",
+        "mode": "subagent",
+        "isolation": "native-subagent-context",
+        "boundary": "T0 dispatches isolated worker prompts; T0 does not execute T1/T2/T3 work.",
     }
 
 
@@ -998,12 +632,12 @@ def select_backend_policy(goal: Optional[str], requested_mode: str) -> dict[str,
     if requested_mode != "auto":
         return {
             "requested_mode": requested_mode,
-            "selected_mode": requested_mode,
+            "selected_mode": "subagent",
             "classification": "explicit",
             "reason": "explicit-mode",
             "terminal_indicators": [],
             "complex_indicators": [],
-            "boundary": "Explicit operator mode overrides automatic T0 backend selection.",
+            "boundary": "Subagent is the only worker backend; explicit modes are kept for audit only.",
         }
 
     goal_text = goal or ""
@@ -1021,13 +655,13 @@ def select_backend_policy(goal: Optional[str], requested_mode: str) -> dict[str,
             reason = "structural-complexity"
         return {
             "requested_mode": "auto",
-            "selected_mode": "terminal",
+            "selected_mode": "subagent",
             "classification": "complex",
             "reason": reason,
             "terminal_indicators": terminal_indicators,
             "complex_indicators": complex_indicators,
             "structural_complexity": structural_complexity,
-            "boundary": "Complex or explicitly isolated work uses separate managed T1/T2/T3 terminals.",
+            "boundary": "Complex work still uses isolated native subagents; classification is audit-only.",
         }
 
     return {
@@ -1080,8 +714,6 @@ def dispatch(
     root: Path,
     goal_arg: Optional[str],
     mode: str,
-    launcher: str = "none",
-    agent_template: Optional[str] = None,
     target_dir: Optional[Path] = None,
 ) -> dict[str, object]:
     goal = read_goal(root, goal_arg)
@@ -1108,6 +740,7 @@ def dispatch(
             "managed_sessions": [],
             "subagent_prompts": [],
             "launch_commands": [],
+            "target_files": [],
             "session_manifest": build_session_manifest(
                 "needs-goal", "T0", "needs-goal", "none", reason, []
             ),
@@ -1116,7 +749,6 @@ def dispatch(
     role, status, task, reason = select_task("T0", root)
     task_name = task.path.name if task is not None else "none"
     completion_audit = None
-    supervisor_launch_command = ""
 
     if role == "T0" and status == "complete" and goal_arg and reason != "goal-complete-sentinel":
         role = "T1"
@@ -1153,29 +785,14 @@ def dispatch(
         target = next(session["target"] for session in sessions if session["role"] == role)
     session_manifest = build_session_manifest(state, role, status, task_name, reason, sessions)
     recovery_order = list(session_manifest.get("recovery_order", []))
-    if selected_mode == "subagent" and state == "dispatch":
+    if state == "dispatch":
         command = "dispatch isolated subagents: /taskboard-dev T1, /taskboard-dev T2, /taskboard-dev T3"
-        launch_commands = []
         subagent_prompts = build_subagent_prompts(sessions, recovery_order)
-    elif selected_mode == "terminal" and state == "dispatch":
-        command = f"start managed terminals: /taskboard-dev T1, /taskboard-dev T2, /taskboard-dev T3"
-        launch_commands = build_launch_commands(root, sessions, launcher, agent_template)
-        subagent_prompts = []
-        if (
-            launcher in {"windows-terminal", "powershell"}
-            and target_dir is not None
-            and launcher_needs_target_files(launcher, agent_template)
-        ):
-            supervisor_script = write_t0_supervisor_launch_script(root, target_dir)
-            supervisor_launch_command = build_supervisor_launch_command(root, supervisor_script, launcher)
-    elif selected_mode == "inline" and state == "dispatch":
-        command = "inline compatibility fallback: execute one role at a time after an explicit boundary reset"
-        launch_commands = []
-        subagent_prompts = []
+        target_files = write_role_target_files(sessions)
     else:
         command = "/taskboard-dev T0"
-        launch_commands = []
         subagent_prompts = []
+        target_files = []
 
     return {
         "state": state,
@@ -1183,7 +800,6 @@ def dispatch(
         "requested_mode": mode,
         "backend": build_backend(selected_mode),
         "backend_policy": backend_policy,
-        "launcher": launcher,
         "next_role": role,
         "role_label": ROLE_LABELS[role],
         "status": status,
@@ -1195,8 +811,8 @@ def dispatch(
         "goal_intake": build_goal_intake(goal, reason),
         "managed_sessions": sessions,
         "subagent_prompts": subagent_prompts,
-        "launch_commands": launch_commands,
-        "supervisor_launch_command": supervisor_launch_command,
+        "launch_commands": [],
+        "target_files": target_files,
         "session_manifest": session_manifest,
         "completion_audit": completion_audit,
     }
@@ -1258,28 +874,11 @@ def main(argv: Optional[list[str]] = None) -> int:
         "--mode",
         choices=BACKEND_MODES,
         default="auto",
-        help=(
-            "T0 backend mode. auto routes simple goals to native subagents and "
-            "complex or explicitly isolated goals to managed terminals."
-        ),
-    )
-    parser.add_argument(
-        "--launcher",
-        choices=("none", "windows-terminal", "powershell", "tmux"),
-        default="none",
-        help="Optional shell launcher command family to emit for managed role sessions",
-    )
-    parser.add_argument(
-        "--agent-template",
-        default=DEFAULT_AGENT_TEMPLATE,
-        help=(
-            "Command template used inside each launched role terminal. Supports "
-            "{role}, {title}, {command}, {target}, and {target_file}."
-        ),
+        help="T0 backend mode. Subagent is the only worker backend; other values are audit-only.",
     )
     parser.add_argument(
         "--target-dir",
-        help="Directory for generated per-role target files referenced by {target_file}. Defaults to .taskboard/targets.",
+        help="Directory for generated per-role target files. Defaults to .taskboard/targets.",
     )
     parser.add_argument("--format", choices=("text", "json"), default="text")
     args = parser.parse_args(argv)
@@ -1288,18 +887,10 @@ def main(argv: Optional[list[str]] = None) -> int:
     write_runtime_goal(root, args.goal)
 
     try:
-        payload = dispatch(root, args.goal, args.mode, args.launcher, args.agent_template, target_dir)
+        payload = dispatch(root, args.goal, args.mode, target_dir)
     except ValueError as exc:
         print(exc, file=sys.stderr)
         return 2
-    managed_sessions = payload.get("managed_sessions", [])
-    payload["target_files"] = (
-        write_role_target_files(managed_sessions)
-        if payload.get("mode") == "terminal"
-        and launcher_needs_target_files(args.launcher, args.agent_template)
-        and isinstance(managed_sessions, list)
-        else []
-    )
     if args.format == "json":
         print(json.dumps(payload, ensure_ascii=False, sort_keys=True))
     else:

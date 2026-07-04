@@ -66,7 +66,6 @@ def overnight_field_run_requirements(root: Path) -> list[tuple[str, bool]]:
     elapsed = int(resume_payload.get("elapsed_seconds") or 0)
     minimum = int(resume_payload.get("min_elapsed_seconds") or 28800)
     return [
-        ("taskboard_overnight_field_run.py exists", path_exists(root, "scripts/taskboard_overnight_field_run.py")),
         ("overnight field-run marker exists", bool(marker)),
         ("marker kind is taskboard-overnight-field-run", marker.get("kind") == "taskboard-overnight-field-run"),
         ("marker state is passed", marker.get("state") == "passed"),
@@ -133,29 +132,25 @@ def collect_readiness(root: Path) -> dict[str, object]:
         ),
         build_check(
             "automatic-worker-management",
-            "T0 manages T1/T2/T3 assignment, liveness, recovery, and progress",
+            "T0 manages T1/T2/T3 dispatch, subagent receipts, recovery, and progress",
             [
                 ("loop supervisor exists", path_exists(root, "scripts/taskboard_loop.py")),
-                ("session heartbeat exists", path_exists(root, "scripts/taskboard_sessions.py")),
-                ("watchdog exists", path_exists(root, "scripts/taskboard_watchdog.py")),
                 ("progress reports no user worker management", contains(root, "scripts/taskboard_progress.py", "No user action required")),
-                ("assignment recovery tests exist", contains(root, "tests/test_taskboard_progress.py", "test_progress_surfaces_assignment_recovery_without_user_role_management")),
+                ("needs-goal recovery tests exist", contains(root, "tests/test_taskboard_progress.py", "test_progress_recovers_needs_goal_from_latest_event_without_snapshot")),
             ],
-            ["taskboard_loop.py", "taskboard_sessions.py", "taskboard_watchdog.py", "No user action required"],
-            "Restore T0 loop/session/watchdog/progress recovery behavior and tests.",
+            ["taskboard_loop.py", "No user action required"],
+            "Restore T0 loop/progress recovery behavior and tests.",
         ),
         build_check(
             "backend-selection-and-fallback",
-            "T0 can choose terminal or native-subagent backend without user-managed workers",
+            "T0 dispatches isolated native subagents without user-managed workers",
             [
-                ("launch probe exists", contains(root, "scripts/taskboard.py", "taskboard-launch-probe")),
-                ("subagent fallback exists", path_exists(root, "scripts/taskboard_subagents.py")),
+                ("subagent dispatch records exist", path_exists(root, "scripts/taskboard_subagents.py")),
                 ("subagent acceptance exists", path_exists(root, "scripts/taskboard_subagent_acceptance.py")),
                 ("unified subagent verify entry exists", contains(root, "scripts/taskboard.py", 'suite == "subagent"')),
-                ("backend docs exist", contains(root, "README.md", "launch_probe_recommended_backend")),
             ],
-            ["taskboard-launch-probe", "taskboard_subagents.py", "taskboard.py verify subagent"],
-            "Restore launch-probe and native-subagent fallback scripts, tests, and docs.",
+            ["taskboard_subagents.py", "taskboard.py verify subagent"],
+            "Restore native-subagent dispatch scripts, tests, and docs.",
         ),
         build_check(
             "cross-day-cold-resume",
@@ -187,7 +182,6 @@ def collect_readiness(root: Path) -> dict[str, object]:
             "Release package and installed skill stay consistent",
             [
                 ("package includes cold acceptance", contains(root, "scripts/package.sh", "taskboard_cold_resume_acceptance.py")),
-                ("package includes overnight field-run recorder", contains(root, "scripts/package.sh", "taskboard_overnight_field_run.py")),
                 ("sync script exists", path_exists(root, "scripts/sync-local-skill.ps1")),
                 ("release consistency verifier exists", path_exists(root, "scripts/verify_release_consistency.py")),
                 ("T0 contract verifier exists", path_exists(root, "scripts/verify_t0_contract.py")),
@@ -197,18 +191,17 @@ def collect_readiness(root: Path) -> dict[str, object]:
         ),
         build_check(
             "real-overnight-field-run",
-            "Actual overnight worker terminals are closed and reopened successfully",
+            "Actual overnight T0 sessions are closed and resumed successfully",
             overnight_field_run_requirements(root),
             [
-                "taskboard_overnight_field_run.py",
                 ".taskboard/t0/overnight-field-run.json",
                 "taskboard_cold_resume_acceptance.py",
                 "taskboard_live_milestone_acceptance.py",
             ],
             (
-                "Run a real project overnight test: start T0, let it assign a worker TASK, close/reopen "
-                "worker terminals the next day, run taskboard_overnight_field_run.py resume, then complete "
-                "the milestone and run taskboard_overnight_field_run.py verify."
+                "Run a real project overnight test: start T0, let it dispatch a worker TASK, resume T0 "
+                "the next day, verify cold-resume acceptance, then complete the milestone and record "
+                "the overnight field-run marker with cold-resume and live milestone acceptance states."
             ),
         ),
         build_check(

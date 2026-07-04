@@ -110,20 +110,17 @@ def write_real_native_subagent_evidence(root: Path) -> None:
 
 def write_minimal_ready_repo(root: Path) -> None:
     write_file(root, "scripts/taskboard_start.py")
-    write_file(root, "README.md", "taskboard_start.py --goal\nlaunch_probe_recommended_backend\nCross-day cold resume\n")
+    write_file(root, "README.md", "taskboard_start.py --goal\nCross-day cold resume\n")
     write_file(root, "tests/test_taskboard_start.py", "test_starter_auto_mode_runs_until_completion_by_default\n")
     write_file(root, "references/role-t0.md", "T0 is manager\n")
     write_file(root, "scripts/taskboard_loop.py")
-    write_file(root, "scripts/taskboard_sessions.py")
-    write_file(root, "scripts/taskboard_watchdog.py")
     write_file(root, "scripts/taskboard_progress.py", "No user action required\ncold_resume_readiness\n")
-    write_file(root, "tests/test_taskboard_progress.py", "test_progress_surfaces_assignment_recovery_without_user_role_management\n")
-    write_file(root, "scripts/taskboard.py", 'taskboard-launch-probe\nsuite == "contract"\nsuite == "subagent"\nsuite == "cold-resume"\n')
+    write_file(root, "tests/test_taskboard_progress.py", "test_progress_recovers_needs_goal_from_latest_event_without_snapshot\n")
+    write_file(root, "scripts/taskboard.py", 'suite == "contract"\nsuite == "subagent"\nsuite == "cold-resume"\n')
     write_file(root, "scripts/taskboard_subagents.py")
     write_file(root, "scripts/taskboard_subagent_acceptance.py")
     write_file(root, "scripts/taskboard_live_milestone_acceptance.py")
     write_file(root, "scripts/taskboard_cold_resume_acceptance.py")
-    write_file(root, "scripts/taskboard_overnight_field_run.py")
     write_file(
         root,
         "tests/test_taskboard_cold_resume_acceptance.py",
@@ -134,7 +131,7 @@ def write_minimal_ready_repo(root: Path) -> None:
         "tests/test_taskboard_live_milestone_acceptance.py",
         "test_acceptance_rejects_smoke_placeholders_and_checkout_conflict\n",
     )
-    write_file(root, "scripts/package.sh", "taskboard_cold_resume_acceptance.py\ntaskboard_overnight_field_run.py\n")
+    write_file(root, "scripts/package.sh", "taskboard_cold_resume_acceptance.py\n")
     write_file(root, "scripts/sync-local-skill.ps1")
     write_file(root, "scripts/verify_release_consistency.py")
     write_file(root, "scripts/verify_t0_contract.py")
@@ -255,7 +252,7 @@ class TaskboardFrameworkReadinessTest(unittest.TestCase):
         self.assertTrue(payload["goal_complete"])
         checks = {item["id"]: item for item in payload["checks"]}
         self.assertEqual(checks["real-overnight-field-run"]["state"], "passed")
-        self.assertIn("taskboard_overnight_field_run.py", checks["real-overnight-field-run"]["evidence"])
+        self.assertIn(".taskboard/t0/overnight-field-run.json", checks["real-overnight-field-run"]["evidence"])
 
 
 if __name__ == "__main__":

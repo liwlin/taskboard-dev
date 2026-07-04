@@ -63,61 +63,16 @@ class TaskboardProgressTest(unittest.TestCase):
 
         self.assertEqual(progress["kind"], "taskboard-t0-progress")
         self.assertEqual(progress["goal"], "Ship demo")
-        self.assertEqual(progress["state"], "attention")
+        self.assertEqual(progress["state"], "active")
         self.assertEqual(progress["next_role"], "T2")
         self.assertEqual(progress["task"], task_name)
         self.assertEqual(
             progress["resume_command"],
-            f'python "{START_SCRIPT}" --root "{root}" --dry-run --launcher none',
+            f'python "{START_SCRIPT}" --root "{root}" --dry-run',
         )
-        self.assertEqual(progress["assignment_state"], "unassigned")
         self.assertIn("T0 is managing T1/T2/T3", progress["user_summary"])
         self.assertIn("No user action required", progress["user_action"])
         self.assertIn("manager-only", progress["boundary"])
-
-    def test_progress_surfaces_t0_launch_probe_recommendation(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "docs" / "taskboard").mkdir(parents=True)
-
-            result = subprocess.run(
-                [
-                    sys.executable,
-                    str(START_SCRIPT),
-                    "--root",
-                    str(root),
-                    "--goal",
-                    "Ship demo",
-                    "--format",
-                    "json",
-                    "--iterations",
-                    "1",
-                    "--launcher",
-                    "powershell",
-                    "--agent-template",
-                    f'"{sys.executable}" -c "print(123)" --prompt-file "{{target_file}}"',
-                    "--agent-preflight-command",
-                    (
-                        f'"{sys.executable}" -c '
-                        '"import sys; print(\'Failed to authenticate. API Error: 403 Request not allowed\'); sys.exit(7)"'
-                    ),
-                ],
-                cwd=ROOT,
-                encoding="utf-8",
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                check=False,
-            )
-            self.assertEqual(result.returncode, 0, result.stdout)
-
-            progress = self.run_json(PROGRESS_SCRIPT, root)
-            text = self.run_text(PROGRESS_SCRIPT, root)
-
-        self.assertEqual(progress["launch_probe_state"], "spawn-refused")
-        self.assertEqual(progress["launch_probe_recommended_backend"], "subagent")
-        self.assertEqual(progress["launch_probe_reason"], "agent-preflight-spawn-refused")
-        self.assertIn("launch_probe_recommended_backend=subagent", text)
-        self.assertIn("latest_event_launch_probe_recommended_backend=subagent", text)
 
     def test_progress_does_not_offer_stale_subagent_packet_for_current_goal(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -156,31 +111,6 @@ class TaskboardProgressTest(unittest.TestCase):
         self.assertEqual(progress["subagent_control_state"], "unavailable")
         self.assertEqual(progress["subagent_pending_roles"], ["T1"])
 
-    def test_progress_uses_live_alive_markers_over_stale_snapshot_sessions(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "docs" / "taskboard").mkdir(parents=True)
-
-            self.run_json(
-                START_SCRIPT,
-                root,
-                "--goal",
-                "Ship demo",
-                "--dry-run",
-                "--iterations",
-                "1",
-            )
-            alive_dir = root / ".taskboard" / "alive"
-            alive_dir.mkdir(parents=True)
-            for role in ("T1", "T2", "T3"):
-                (alive_dir / role).touch()
-
-            progress = self.run_json(PROGRESS_SCRIPT, root)
-
-        self.assertEqual(progress["session_probe_state"], "healthy")
-        self.assertEqual(progress["missing_roles"], [])
-        self.assertEqual(progress["stale_roles"], [])
-
     def test_progress_surfaces_checkout_owner_conflict(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -199,23 +129,13 @@ class TaskboardProgressTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            with patch(
-                "taskboard_loop.execute_commands",
-                side_effect=AssertionError("checkout conflict must suppress worker launches"),
-            ):
-                payload = loop_module.run_once(
-                    root,
-                    "Ship demo",
-                    30,
-                    300,
-                    "powershell",
-                    'python "{target}"',
-                    True,
-                    300,
-                    root / ".taskboard" / "targets",
-                    agent_preflight={"state": "passed"},
-                    checkout_owner_id="codex-live-run",
-                )
+            payload = loop_module.run_once(
+                root,
+                "Ship demo",
+                30,
+                root / ".taskboard" / "targets",
+                checkout_owner_id="codex-live-run",
+            )
             loop_module.write_state_snapshot(
                 root / ".taskboard" / "t0" / "latest.json",
                 root,
@@ -268,26 +188,6 @@ class TaskboardProgressTest(unittest.TestCase):
         self.assertIn("do not manage T1/T2/T3", progress["user_action"])
         self.assertIn("t0_supervisor_state=stale", text)
         self.assertIn("t0_supervisor_stale_after_seconds=120", text)
-
-    def test_progress_surfaces_assignment_recovery_without_user_role_management(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            taskboard = root / "docs" / "taskboard"
-            taskboard.mkdir(parents=True)
-            task_name = f"TASK-005.v1.{T2_CODE_REVIEW}-L2.md"
-            (taskboard / task_name).write_text("# review\n\n**Wave**: 1\n", encoding="utf-8")
-
-            self.run_json(LOOP_SCRIPT, root, "--goal", "Ship demo")
-            progress = self.run_json(PROGRESS_SCRIPT, root)
-            text = self.run_text(PROGRESS_SCRIPT, root)
-
-        self.assertEqual(progress["assignment_role"], "T2")
-        self.assertEqual(progress["assignment_task"], task_name)
-        self.assertIn("missing", progress["assignment_reason"])
-        self.assertIn("T0 will reissue target to taskboard-T2", progress["user_action"])
-        self.assertIn("assignment_role=T2", text)
-        self.assertIn(f"assignment_task={task_name}", text)
-        self.assertIn("assignment_reason=taskboard-T2 is missing", text)
 
     def test_progress_surfaces_cold_resume_readiness_for_active_worker_task(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -365,140 +265,6 @@ class TaskboardProgressTest(unittest.TestCase):
         self.assertIn("cold_resume_state=ready", text)
         self.assertIn("cold_resume_task=" + task_name, text)
 
-    def test_progress_surfaces_pending_assignment_ack_timeout_as_t0_recovery(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            state_dir = root / ".taskboard" / "t0"
-            state_dir.mkdir(parents=True)
-            task_name = f"TASK-005.v1.{T2_CODE_REVIEW}-L2.md"
-            snapshot = {
-                "kind": "taskboard-t0-supervisor-state",
-                "goal": "Ship demo",
-                "updated_at": "2999-01-01T00:00:00Z",
-                "latest": {
-                    "state": "attention",
-                    "resume_config": {"interval_seconds": 60},
-                    "dispatch": {
-                        "state": "dispatch",
-                        "next_role": "T2",
-                        "task": task_name,
-                    },
-                    "assignment": {
-                        "state": "pending-ack-expired",
-                        "role": "T2",
-                        "task": task_name,
-                        "reason": "worker-heartbeat-assignment-ack-timeout",
-                        "expected_assignment_id": f"T2:{task_name}",
-                        "pending_age_seconds": 610,
-                    },
-                    "queue_health": {"active_count": 1},
-                    "session_probe": {"missing_roles": [], "stale_roles": []},
-                    "actions": [
-                        f"recover taskboard-T2; assignment acknowledgement timed out for {task_name}",
-                    ],
-                },
-            }
-            (state_dir / "latest.json").write_text(json.dumps(snapshot), encoding="utf-8")
-
-            progress = self.run_json(PROGRESS_SCRIPT, root)
-            text = self.run_text(PROGRESS_SCRIPT, root)
-
-        self.assertEqual(progress["assignment_state"], "pending-ack-expired")
-        self.assertEqual(progress["assignment_pending_age_seconds"], 610)
-        self.assertIn("No user action required", progress["user_action"])
-        self.assertIn("recover taskboard-T2", progress["user_action"])
-        self.assertIn("assignment acknowledgement timed out", progress["user_action"])
-        self.assertIn("assignment_pending_age_seconds=610", text)
-
-    def test_progress_surfaces_stalled_task_as_t0_recovery(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            state_dir = root / ".taskboard" / "t0"
-            state_dir.mkdir(parents=True)
-            task_name = f"TASK-006.v1.{T3_EXECUTE}.md"
-            snapshot = {
-                "kind": "taskboard-t0-supervisor-state",
-                "goal": "Ship demo",
-                "updated_at": "2999-01-01T00:00:00Z",
-                "latest": {
-                    "state": "attention",
-                    "resume_config": {"interval_seconds": 60},
-                    "dispatch": {
-                        "state": "dispatch",
-                        "next_role": "T3",
-                        "task": task_name,
-                    },
-                    "assignment": {
-                        "state": "acknowledged",
-                        "role": "T3",
-                        "task": task_name,
-                        "expected_assignment_id": f"T3:{task_name}",
-                    },
-                    "queue_health": {
-                        "active_count": 1,
-                        "stalled_tasks": [
-                            {
-                                "task": task_name,
-                                "role": "T3",
-                                "age_minutes": 45,
-                            },
-                        ],
-                    },
-                    "session_probe": {"missing_roles": [], "stale_roles": []},
-                    "actions": [f"recover taskboard-T3 for stalled TASK {task_name}"],
-                    "stalled_recoveries": [
-                        {
-                            "role": "T3",
-                            "task": task_name,
-                            "age_minutes": 45,
-                        },
-                    ],
-                },
-            }
-            (state_dir / "latest.json").write_text(json.dumps(snapshot), encoding="utf-8")
-
-            progress = self.run_json(PROGRESS_SCRIPT, root)
-            text = self.run_text(PROGRESS_SCRIPT, root)
-
-        self.assertEqual(progress["queue_metrics"]["stalled_count"], 1)
-        self.assertEqual(progress["stalled_recovery_count"], 1)
-        self.assertIn("No user action required", progress["user_action"])
-        self.assertIn("recover taskboard-T3", progress["user_action"])
-        self.assertIn("stalled TASK", progress["user_action"])
-        self.assertIn("stalled_recovery_count=1", text)
-
-    def test_progress_reports_acknowledged_assignment_as_t0_monitored_work(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            taskboard = root / "docs" / "taskboard"
-            taskboard.mkdir(parents=True)
-            task_name = f"TASK-006.v1.{T2_CODE_REVIEW}-L2.md"
-            (taskboard / task_name).write_text("# review\n\n**Wave**: 1\n", encoding="utf-8")
-            session_dir = root / ".taskboard" / "sessions"
-            session_dir.mkdir(parents=True)
-            for role in ("T1", "T2", "T3"):
-                payload = {
-                    "role": role,
-                    "title": f"taskboard-{role}",
-                    "status": "alive",
-                    "pid": 123,
-                    "last_seen": 4102444800,
-                }
-                if role == "T2":
-                    payload.update({"task": task_name, "assignment_id": f"T2:{task_name}"})
-                (session_dir / f"taskboard-{role}.json").write_text(json.dumps(payload), encoding="utf-8")
-
-            self.run_json(LOOP_SCRIPT, root, "--goal", "Ship demo", "--stale-seconds", "999999999")
-            progress = self.run_json(PROGRESS_SCRIPT, root)
-            text = self.run_text(PROGRESS_SCRIPT, root)
-
-        self.assertEqual(progress["state"], "active")
-        self.assertEqual(progress["assignment_state"], "acknowledged")
-        self.assertEqual(progress["assignment_role"], "T2")
-        self.assertIn("T0 is monitoring taskboard-T2", progress["user_action"])
-        self.assertIn("already acknowledged", progress["user_action"])
-        self.assertIn("assignment_state=acknowledged", text)
-
     def test_progress_uses_saved_goal_when_no_snapshot_exists(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -552,7 +318,6 @@ class TaskboardProgressTest(unittest.TestCase):
         self.assertEqual(progress["queue_metrics"]["active_count"], 2)
         self.assertEqual(progress["queue_metrics"]["role_counts"], {"T1": 0, "T2": 1, "T3": 1})
         self.assertEqual(progress["queue_metrics"]["next_role"], "T2")
-        self.assertIn("active tasks: 2", progress["user_summary"])
         self.assertIn("queue_metrics_active_count=2", text)
         self.assertIn("queue_metrics_role_counts=T1:0,T2:1,T3:1", text)
 
@@ -566,8 +331,6 @@ class TaskboardProgressTest(unittest.TestCase):
                 root,
                 "--auto",
                 "--no-state-file",
-                "--launcher",
-                "none",
                 expected_code=4,
             )
             progress = self.run_json(PROGRESS_SCRIPT, root)
@@ -595,8 +358,6 @@ class TaskboardProgressTest(unittest.TestCase):
                 "--auto",
                 "--iterations",
                 "1",
-                "--launcher",
-                "none",
             )
             progress = self.run_json(PROGRESS_SCRIPT, root)
 
@@ -617,34 +378,15 @@ class TaskboardProgressTest(unittest.TestCase):
                 "--auto",
                 "--iterations",
                 "1",
-                "--launcher",
-                "tmux",
-                "--fallback-launcher",
-                "powershell",
-                "--agent-template",
-                'custom-agent --file "{target_file}"',
-                "--no-agent-preflight",
                 "--stale-minutes",
                 "12",
-                "--stale-seconds",
-                "34",
-                "--assignment-lease-seconds",
-                "56",
-                "--launch-lease-seconds",
-                "78",
                 "--interval-seconds",
                 "9",
             )
             progress = self.run_json(PROGRESS_SCRIPT, root)
             text = self.run_text(PROGRESS_SCRIPT, root)
 
-        self.assertIn("--launcher tmux", progress["resume_command"])
-        self.assertIn('--agent-template "custom-agent --file \\"{target_file}\\""', progress["resume_command"])
-        self.assertIn("--no-agent-preflight", progress["resume_command"])
         self.assertIn("--stale-minutes 12", progress["resume_command"])
-        self.assertIn("--stale-seconds 34", progress["resume_command"])
-        self.assertIn("--assignment-lease-seconds 56", progress["resume_command"])
-        self.assertIn("--launch-lease-seconds 78", progress["resume_command"])
         self.assertIn("--interval-seconds 9", progress["resume_command"])
         self.assertIn(progress["resume_command"], text)
 
@@ -661,18 +403,12 @@ class TaskboardProgressTest(unittest.TestCase):
                 "--auto",
                 "--iterations",
                 "1",
-                "--launcher",
-                "none",
-                "--agent-template",
-                'custom-agent --target "{target}"',
                 "--no-target-files",
             )
             progress = self.run_json(PROGRESS_SCRIPT, root)
             text = self.run_text(PROGRESS_SCRIPT, root)
 
-        self.assertIn("--launcher none", progress["resume_command"])
         self.assertIn("--no-target-files", progress["resume_command"])
-        self.assertIn('--agent-template "custom-agent --target \\"{target}\\""', progress["resume_command"])
         self.assertIn(progress["resume_command"], text)
 
     def test_progress_resume_command_preserves_starter_dry_check_mode(self):
@@ -688,10 +424,6 @@ class TaskboardProgressTest(unittest.TestCase):
                 "--dry-run",
                 "--iterations",
                 "1",
-                "--launcher",
-                "tmux",
-                "--agent-template",
-                'custom-agent --target "{target}"',
             )
             progress = self.run_json(PROGRESS_SCRIPT, root)
             text = self.run_text(PROGRESS_SCRIPT, root)
@@ -701,8 +433,6 @@ class TaskboardProgressTest(unittest.TestCase):
         self.assertIn(f'python "{START_SCRIPT}" --root "{root}"', progress["resume_command"])
         self.assertNotIn("--auto", progress["resume_command"])
         self.assertIn("--dry-run", progress["resume_command"])
-        self.assertIn("--launcher tmux", progress["resume_command"])
-        self.assertIn('--agent-template "custom-agent --target \\"{target}\\""', progress["resume_command"])
         self.assertIn(progress["resume_command"], text)
 
     def test_progress_resume_command_uses_latest_event_resume_config_without_snapshot(self):
@@ -719,21 +449,8 @@ class TaskboardProgressTest(unittest.TestCase):
                 "--iterations",
                 "1",
                 "--no-state-file",
-                "--launcher",
-                "tmux",
-                "--fallback-launcher",
-                "powershell",
-                "--agent-template",
-                'custom-agent --file "{target_file}"',
-                "--no-agent-preflight",
                 "--stale-minutes",
                 "12",
-                "--stale-seconds",
-                "34",
-                "--assignment-lease-seconds",
-                "56",
-                "--launch-lease-seconds",
-                "78",
                 "--interval-seconds",
                 "9",
             )
@@ -744,14 +461,7 @@ class TaskboardProgressTest(unittest.TestCase):
         self.assertTrue(progress["auto_mode"])
         self.assertEqual(progress["starter_mode"], "auto")
         self.assertIn("one-command", progress["starter_boundary"])
-        self.assertIn("--launcher tmux", progress["resume_command"])
-        self.assertIn("--fallback-launcher powershell", progress["resume_command"])
-        self.assertIn('--agent-template "custom-agent --file \\"{target_file}\\""', progress["resume_command"])
-        self.assertIn("--no-agent-preflight", progress["resume_command"])
         self.assertIn("--stale-minutes 12", progress["resume_command"])
-        self.assertIn("--stale-seconds 34", progress["resume_command"])
-        self.assertIn("--assignment-lease-seconds 56", progress["resume_command"])
-        self.assertIn("--launch-lease-seconds 78", progress["resume_command"])
         self.assertIn("--interval-seconds 9", progress["resume_command"])
         self.assertIn(progress["resume_command"], text)
         self.assertIn("starter_mode=auto", text)
@@ -770,16 +480,8 @@ class TaskboardProgressTest(unittest.TestCase):
                             "--goal",
                             "Ship demo",
                             "--auto",
-                            "--launcher",
-                            "tmux",
                             "--stale-minutes",
                             "12",
-                            "--stale-seconds",
-                            "34",
-                            "--assignment-lease-seconds",
-                            "56",
-                            "--launch-lease-seconds",
-                            "78",
                             "--interval-seconds",
                             "9",
                             "--format",
@@ -791,11 +493,7 @@ class TaskboardProgressTest(unittest.TestCase):
 
         self.assertEqual(result, 130)
         self.assertEqual(progress["state"], "interrupted")
-        self.assertIn("--launcher tmux", progress["resume_command"])
         self.assertIn("--stale-minutes 12", progress["resume_command"])
-        self.assertIn("--stale-seconds 34", progress["resume_command"])
-        self.assertIn("--assignment-lease-seconds 56", progress["resume_command"])
-        self.assertIn("--launch-lease-seconds 78", progress["resume_command"])
         self.assertIn("--interval-seconds 9", progress["resume_command"])
         self.assertIn("Resume T0", progress["user_action"])
         self.assertIn("do not manage T1/T2/T3", progress["user_action"])
@@ -816,16 +514,8 @@ class TaskboardProgressTest(unittest.TestCase):
                             "Ship demo",
                             "--auto",
                             "--no-state-file",
-                            "--launcher",
-                            "tmux",
                             "--stale-minutes",
                             "12",
-                            "--stale-seconds",
-                            "34",
-                            "--assignment-lease-seconds",
-                            "56",
-                            "--launch-lease-seconds",
-                            "78",
                             "--interval-seconds",
                             "9",
                             "--format",
@@ -839,53 +529,12 @@ class TaskboardProgressTest(unittest.TestCase):
         self.assertFalse((root / ".taskboard" / "t0" / "latest.json").exists())
         self.assertEqual(progress["state"], "interrupted")
         self.assertEqual(progress["latest_event"]["state"], "interrupted")
-        self.assertIn("--launcher tmux", progress["resume_command"])
         self.assertIn("--stale-minutes 12", progress["resume_command"])
-        self.assertIn("--stale-seconds 34", progress["resume_command"])
-        self.assertIn("--assignment-lease-seconds 56", progress["resume_command"])
-        self.assertIn("--launch-lease-seconds 78", progress["resume_command"])
         self.assertIn("--interval-seconds 9", progress["resume_command"])
         self.assertIn("Resume T0", progress["user_action"])
         self.assertIn("do not manage T1/T2/T3", progress["user_action"])
         self.assertIn("latest_event_state=interrupted", text)
         self.assertIn(progress["resume_command"], text)
-
-    def test_progress_surfaces_failed_t0_launch_commands(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            state_dir = root / ".taskboard" / "t0"
-            state_dir.mkdir(parents=True)
-            snapshot = {
-                "kind": "taskboard-t0-supervisor-state",
-                "goal": "Ship demo",
-                "latest": {
-                    "state": "attention",
-                    "actions": ["launch/recover managed role sessions with generated commands"],
-                    "dispatch": {
-                        "state": "dispatch",
-                        "next_role": "T1",
-                        "task": "none",
-                    },
-                    "assignment": {"state": "none"},
-                    "queue_health": {"active_count": 0},
-                    "session_probe": {"missing_roles": ["T1"], "stale_roles": []},
-                    "executed_commands": [
-                        {
-                            "command": "wt -w taskboard new-tab --title taskboard-T1",
-                            "returncode": 1,
-                            "output": "wt was not found",
-                        }
-                    ],
-                },
-            }
-            (state_dir / "latest.json").write_text(json.dumps(snapshot), encoding="utf-8")
-
-            progress = self.run_json(PROGRESS_SCRIPT, root)
-
-        self.assertEqual(progress["launch_failure_count"], 1)
-        self.assertIn("wt was not found", progress["launch_failures"][0]["output"])
-        self.assertIn("T0 launch/recovery failed", progress["user_action"])
-        self.assertIn("T0 could not launch or recover", progress["user_summary"])
 
     def test_progress_surfaces_persisted_t0_config_error(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -918,7 +567,7 @@ class TaskboardProgressTest(unittest.TestCase):
         self.assertEqual(progress["state"], "config-error")
         self.assertIn("agent-template references {target_file}", progress["error"])
         self.assertIn("T0 configuration failed", progress["user_action"])
-        self.assertIn("fix T0 launcher configuration", progress["user_action"])
+        self.assertIn("fix the T0 supervisor configuration", progress["user_action"])
         self.assertIn("T0 configuration error", progress["user_summary"])
         self.assertIn("error=agent-template references {target_file}", text)
 
@@ -946,39 +595,6 @@ class TaskboardProgressTest(unittest.TestCase):
 
         self.assertEqual(progress["goal"], "Ship demo")
         self.assertEqual(progress["state"], "attention")
-
-    def test_progress_summarizes_suppressed_launches(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            state_dir = root / ".taskboard" / "t0"
-            state_dir.mkdir(parents=True)
-            snapshot = {
-                "kind": "taskboard-t0-supervisor-state",
-                "goal": "Ship demo",
-                "latest": {
-                    "state": "attention",
-                    "actions": ["wait for T1 launch lease active; do not duplicate managed terminals"],
-                    "dispatch": {"state": "dispatch", "next_role": "T1", "task": "none"},
-                    "assignment": {"state": "none"},
-                    "queue_health": {"active_count": 0},
-                    "session_probe": {"missing_roles": ["T1"], "stale_roles": []},
-                    "suppressed_launches": [
-                        {
-                            "role": "T1",
-                            "reason": "launch-lease-active",
-                            "remaining_seconds": 240,
-                        }
-                    ],
-                },
-            }
-            (state_dir / "latest.json").write_text(json.dumps(snapshot), encoding="utf-8")
-
-            progress = self.run_json(PROGRESS_SCRIPT, root)
-
-        self.assertEqual(progress["suppressed_launch_count"], 1)
-        self.assertIn("T1", progress["suppressed_launches"][0]["role"])
-        self.assertIn("waiting for recent T0 launch", progress["user_summary"])
-        self.assertIn("No user action required", progress["user_action"])
 
     def test_progress_surfaces_t0_stop_gate_summary(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1171,118 +787,9 @@ class TaskboardProgressTest(unittest.TestCase):
         self.assertIn("event_count=1", text)
         self.assertEqual(progress["next_role"], "T3")
         self.assertEqual(progress["task"], task_name)
-        self.assertEqual(progress["assignment_state"], "unassigned")
-        self.assertEqual(progress["assignment_role"], "T3")
-        self.assertEqual(progress["assignment_task"], task_name)
-        self.assertEqual(progress["assignment_reason"], "taskboard-T3 is missing")
-        self.assertEqual(progress["assignment_expected_id"], f"T3:{task_name}")
-        self.assertIn("T0 will reissue target to taskboard-T3", progress["user_action"])
-        self.assertIn("latest_event_state=attention", text)
         self.assertIn("latest_event_next_role=T3", text)
         self.assertIn(f"latest_event_task={task_name}", text)
-        self.assertIn("latest_event_assignment_role=T3", text)
-        self.assertIn(f"latest_event_assignment_task={task_name}", text)
-        self.assertIn("latest_event_assignment_reason=taskboard-T3 is missing", text)
-        self.assertIn(f"latest_event_assignment_expected_id=T3:{task_name}", text)
         self.assertIn("latest_event_completion_ready=False", text)
-
-    def test_progress_text_prints_latest_event_launch_failure_details_without_latest_snapshot(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            state_dir = root / ".taskboard" / "t0"
-            state_dir.mkdir(parents=True)
-            (state_dir / "goal.json").write_text(
-                json.dumps({"goal": "Ship demo"}),
-                encoding="utf-8",
-            )
-            event = {
-                "kind": "taskboard-t0-supervisor-event",
-                "iteration": 1,
-                "state": "attention",
-                "next_role": "T1",
-                "task": "none",
-                "launch_failure_count": 1,
-                "launch_failures": [
-                    {
-                        "command": "wt -w taskboard new-tab --title taskboard-T1",
-                        "returncode": 1,
-                        "output": "wt was not found",
-                    }
-                ],
-                "completion_ready": False,
-            }
-            (state_dir / "events.jsonl").write_text(
-                json.dumps(event) + "\n",
-                encoding="utf-8",
-            )
-
-            text = self.run_text(PROGRESS_SCRIPT, root)
-            progress = self.run_json(PROGRESS_SCRIPT, root)
-
-        self.assertEqual(progress["launch_failure_count"], 1)
-        self.assertIn("wt was not found", progress["launch_failures"][0]["output"])
-        self.assertIn("T0 launch/recovery failed", progress["user_action"])
-        self.assertIn("T0 could not launch or recover", progress["user_summary"])
-        self.assertIn("latest_event_launch_failure_count=1", text)
-        self.assertIn(
-            "latest_event_launch_failure_command=wt -w taskboard new-tab --title taskboard-T1",
-            text,
-        )
-        self.assertIn("latest_event_launch_failure_returncode=1", text)
-        self.assertIn("latest_event_launch_failure_output=wt was not found", text)
-
-    def test_progress_treats_successful_fallback_launch_as_recovered(self):
-        def fake_execute(commands):
-            if "wt " in commands[0]:
-                return [
-                    {
-                        "command": commands[0],
-                        "returncode": 1,
-                        "output": "wt missing",
-                    }
-                ]
-            return [
-                {
-                    "command": command,
-                    "returncode": 0,
-                    "output": "",
-                }
-                for command in commands
-            ]
-
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "docs" / "taskboard").mkdir(parents=True)
-
-            with patch("taskboard_loop.execute_commands", fake_execute):
-                loop_module.run_loop(
-                    root,
-                    "Ship demo",
-                    30,
-                    300,
-                    "windows-terminal",
-                    'codex --prompt-file "{target_file}"',
-                    True,
-                    1,
-                    0,
-                    300,
-                    True,
-                    root / ".taskboard" / "t0" / "latest.json",
-                    root / ".taskboard" / "targets",
-                    300,
-                    root / ".taskboard" / "t0" / "events.jsonl",
-                    fallback_launchers=["powershell"],
-                )
-            progress = self.run_json(PROGRESS_SCRIPT, root)
-            text = self.run_text(PROGRESS_SCRIPT, root)
-
-        self.assertEqual(progress["launch_failure_count"], 1)
-        self.assertTrue(progress["fallback_launch_recovered"])
-        self.assertEqual(progress["fallback_launchers"], ["powershell"])
-        self.assertNotIn("T0 launch/recovery failed", progress["user_action"])
-        self.assertIn("No user action required", progress["user_action"])
-        self.assertIn("fallback launcher powershell", progress["user_summary"])
-        self.assertIn("fallback_launch_recovered=True", text)
 
     def test_progress_recovers_config_error_from_latest_event_without_snapshot(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1316,92 +823,6 @@ class TaskboardProgressTest(unittest.TestCase):
         self.assertIn("latest_event_state=config-error", text)
         self.assertIn("error=agent-template references {target_file}", text)
 
-    def test_progress_surfaces_latest_event_suppressed_launches_without_snapshot(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            state_dir = root / ".taskboard" / "t0"
-            state_dir.mkdir(parents=True)
-            (state_dir / "goal.json").write_text(
-                json.dumps({"goal": "Ship demo"}),
-                encoding="utf-8",
-            )
-            event = {
-                "kind": "taskboard-t0-supervisor-event",
-                "iteration": 1,
-                "state": "attention",
-                "next_role": "T1",
-                "task": "none",
-                "suppressed_launch_count": 1,
-                "suppressed_launches": [
-                    {
-                        "role": "T1",
-                        "reason": "launch-lease-active",
-                        "remaining_seconds": 240,
-                    }
-                ],
-                "completion_ready": False,
-            }
-            (state_dir / "events.jsonl").write_text(
-                json.dumps(event) + "\n",
-                encoding="utf-8",
-            )
-
-            progress = self.run_json(PROGRESS_SCRIPT, root)
-            text = self.run_text(PROGRESS_SCRIPT, root)
-
-        self.assertEqual(progress["suppressed_launch_count"], 1)
-        self.assertEqual(progress["suppressed_launches"][0]["role"], "T1")
-        self.assertIn("waiting for recent T0 launch", progress["user_summary"])
-        self.assertIn("No user action required", progress["user_action"])
-        self.assertIn("latest_event_state=attention", text)
-
-    def test_progress_recovers_suppressed_launch_details_from_real_event_log(self):
-        executed_batches = []
-
-        def fake_execute(commands):
-            executed_batches.append(list(commands))
-            return [
-                {
-                    "command": command,
-                    "returncode": 0,
-                    "output": "",
-                }
-                for command in commands
-            ]
-
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "docs" / "taskboard").mkdir(parents=True)
-
-            with patch("taskboard_loop.execute_commands", fake_execute):
-                loop_module.run_loop(
-                    root,
-                    "Ship demo",
-                    30,
-                    300,
-                    "windows-terminal",
-                    'codex --prompt-file "{target_file}"',
-                    True,
-                    2,
-                    0,
-                    300,
-                    True,
-                    None,
-                    root / ".taskboard" / "targets",
-                    300,
-                    root / ".taskboard" / "t0" / "events.jsonl",
-                )
-            progress = self.run_json(PROGRESS_SCRIPT, root)
-
-        self.assertEqual([len(batch) for batch in executed_batches], [3])
-        self.assertEqual(progress["suppressed_launch_count"], 3)
-        self.assertEqual(
-            [item["role"] for item in progress["suppressed_launches"]],
-            ["T1", "T2", "T3"],
-        )
-        self.assertIn("waiting for recent T0 launch", progress["user_summary"])
-        self.assertIn("No user action required", progress["user_action"])
-
     def test_progress_recovers_subagent_fallback_from_real_event_without_snapshot(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -1412,26 +833,12 @@ class TaskboardProgressTest(unittest.TestCase):
                 root,
                 "Ship demo",
                 30,
-                300,
-                "powershell",
-                f'"{sys.executable}" -c "print(123)" --prompt-file "{{target_file}}"',
-                True,
                 1,
                 0,
-                300,
                 True,
                 None,
                 root / ".taskboard" / "targets",
-                300,
                 event_log,
-                True,
-                None,
-                None,
-                True,
-                (
-                    f'"{sys.executable}" -c '
-                    '"import sys; print(\'Failed to authenticate. API Error: 403 Request not allowed\'); sys.exit(7)"'
-                ),
             )
             progress = self.run_json(PROGRESS_SCRIPT, root)
             text = self.run_text(PROGRESS_SCRIPT, root)
@@ -1447,10 +854,10 @@ class TaskboardProgressTest(unittest.TestCase):
         self.assertTrue(progress["subagent_fallback_packet_available"])
         self.assertEqual(progress["subagent_fallback_packet_file"], str(fallback_file))
         self.assertEqual(progress["subagent_fallback_kind"], "taskboard-subagent-fallback")
-        self.assertEqual(progress["subagent_fallback_reason"], "agent-preflight-spawn-refused")
+        self.assertEqual(progress["subagent_fallback_reason"], "native-subagent-backend")
         self.assertEqual(progress["subagent_prompt_count"], 3)
         self.assertEqual(progress["subagent_prompt_roles"], ["T1", "T2", "T3"])
-        self.assertIn("native subagent fallback", progress["user_action"])
+        self.assertIn("Start or resume T0", progress["user_action"])
         self.assertIn("subagent_prompt_roles=T1,T2,T3", text)
         self.assertIn("latest_event_subagent_fallback_available=True", text)
 
@@ -1799,55 +1206,6 @@ class TaskboardProgressTest(unittest.TestCase):
         self.assertIn("subagent fail --role T3", progress["subagent_fail_command"])
         self.assertIn("subagent_control_state=await-results", text)
 
-    def test_progress_recovers_acknowledged_assignment_from_real_event_without_snapshot(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            taskboard = root / "docs" / "taskboard"
-            taskboard.mkdir(parents=True)
-            task_name = f"TASK-007.v1.{T2_CODE_REVIEW}-L2.md"
-            (taskboard / task_name).write_text("# review\n\n**Wave**: 1\n", encoding="utf-8")
-            session_dir = root / ".taskboard" / "sessions"
-            session_dir.mkdir(parents=True)
-            for role in ("T1", "T2", "T3"):
-                payload = {
-                    "role": role,
-                    "title": f"taskboard-{role}",
-                    "status": "alive",
-                    "pid": 123,
-                    "last_seen": 4102444800,
-                }
-                if role == "T2":
-                    payload.update({"task": task_name, "assignment_id": f"T2:{task_name}"})
-                (session_dir / f"taskboard-{role}.json").write_text(json.dumps(payload), encoding="utf-8")
-
-            loop_module.run_loop(
-                root,
-                "Ship demo",
-                30,
-                999999999,
-                "none",
-                None,
-                False,
-                1,
-                0,
-                300,
-                True,
-                None,
-                root / ".taskboard" / "targets",
-                300,
-                root / ".taskboard" / "t0" / "events.jsonl",
-            )
-            progress = self.run_json(PROGRESS_SCRIPT, root)
-            text = self.run_text(PROGRESS_SCRIPT, root)
-
-        self.assertFalse((root / ".taskboard" / "t0" / "latest.json").exists())
-        self.assertEqual(progress["state"], "active")
-        self.assertEqual(progress["assignment_state"], "acknowledged")
-        self.assertEqual(progress["assignment_role"], "T2")
-        self.assertIn("T0 is monitoring taskboard-T2", progress["user_action"])
-        self.assertIn("latest_event_state=active", text)
-        self.assertIn("latest_event_assignment_state=acknowledged", text)
-
     def test_progress_recovers_attention_state_from_real_event_without_snapshot(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -1858,35 +1216,16 @@ class TaskboardProgressTest(unittest.TestCase):
             task_path.write_text("# stalled review\n\n**Wave**: 1\n", encoding="utf-8")
             old_time = task_path.stat().st_mtime - (45 * 60)
             os.utime(task_path, (old_time, old_time))
-            session_dir = root / ".taskboard" / "sessions"
-            session_dir.mkdir(parents=True)
-            for role in ("T1", "T2", "T3"):
-                payload = {
-                    "role": role,
-                    "title": f"taskboard-{role}",
-                    "status": "alive",
-                    "pid": 123,
-                    "last_seen": 4102444800,
-                }
-                if role == "T2":
-                    payload.update({"task": task_name, "assignment_id": f"T2:{task_name}"})
-                (session_dir / f"taskboard-{role}.json").write_text(json.dumps(payload), encoding="utf-8")
 
             loop_module.run_loop(
                 root,
                 "Ship demo",
                 30,
-                999999999,
-                "none",
-                None,
-                False,
                 1,
                 0,
-                300,
                 True,
                 None,
                 root / ".taskboard" / "targets",
-                300,
                 root / ".taskboard" / "t0" / "events.jsonl",
             )
             progress = self.run_json(PROGRESS_SCRIPT, root)
@@ -1895,7 +1234,6 @@ class TaskboardProgressTest(unittest.TestCase):
         self.assertFalse((root / ".taskboard" / "t0" / "latest.json").exists())
         self.assertEqual(progress["latest_event"]["state"], "attention")
         self.assertEqual(progress["state"], "attention")
-        self.assertEqual(progress["assignment_state"], "acknowledged")
         self.assertIn("latest_event_state=attention", text)
 
     def test_progress_surfaces_queue_metrics_for_user_dashboard(self):
