@@ -159,6 +159,7 @@ def classify_session(root: Path, role: str, stale_seconds: int, current_time: fl
 
 
 def build_recovery_sessions(
+    root: Path,
     roles: list[str],
     goal: str,
     reason: str,
@@ -166,7 +167,7 @@ def build_recovery_sessions(
 ) -> list[dict[str, str]]:
     sessions = []
     for role in roles:
-        sessions.append(build_session(role, goal, role, "managed-loop", "none", reason, target_dir))
+        sessions.append(build_session(root, role, goal, role, "managed-loop", "none", reason, target_dir))
     return sessions
 
 
@@ -204,6 +205,7 @@ def probe_sessions(
         for role in recovery_roles
     ]
     recovery_sessions = build_recovery_sessions(
+        root,
         recovery_roles,
         goal or "<user goal>",
         "session-missing-or-stale",

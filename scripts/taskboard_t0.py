@@ -470,6 +470,7 @@ def role_target_file(target_dir: Path, title: str) -> Path:
 
 
 def build_session(
+    root: Path,
     role: str,
     goal: str,
     next_role: str,
@@ -482,9 +483,13 @@ def build_session(
     target_task = task_name if role == next_role else "none"
     target_reason = reason if role == next_role else "t0-managed-background-role"
     target = build_target(role, target_status, target_task, goal, target_reason)
-    alive_command = markdown_python_command("taskboard.py", "--root", ".", "alive", role)
-    cycle_command = markdown_python_command("taskboard.py", "--root", ".", "cycle", role, "--sleep-seconds", "120")
-    heartbeat_command = markdown_python_command("taskboard_sessions.py", "--root", ".", "heartbeat", "--role", role)
+    # Absolute --root: subagent prompts have no Set-Location bootstrap, so a
+    # relative root lands on the wrong board when the spawning session's cwd
+    # is not the project root (field finding 2026-07).
+    root_arg = f'"{root}"'
+    alive_command = markdown_python_command("taskboard.py", "--root", root_arg, "alive", role)
+    cycle_command = markdown_python_command("taskboard.py", "--root", root_arg, "cycle", role, "--sleep-seconds", "120")
+    heartbeat_command = markdown_python_command("taskboard_sessions.py", "--root", root_arg, "heartbeat", "--role", role)
     if role == next_role and task_name != "none":
         heartbeat_command += f" --task {task_name} --assignment-id {role}:{task_name}"
     heartbeat = (
@@ -533,6 +538,7 @@ def build_session(
 
 
 def build_sessions(
+    root: Path,
     goal: str,
     next_role: str,
     status: str,
@@ -541,7 +547,7 @@ def build_sessions(
     target_dir: Optional[Path],
 ) -> list[dict[str, str]]:
     return [
-        build_session(role, goal, next_role, status, task_name, reason, target_dir)
+        build_session(root, role, goal, next_role, status, task_name, reason, target_dir)
         for role in ("T1", "T2", "T3")
     ]
 
@@ -1143,7 +1149,7 @@ def dispatch(
         sessions = []
     else:
         state = "dispatch"
-        sessions = build_sessions(goal, role, status, task_name, reason, target_dir)
+        sessions = build_sessions(root, goal, role, status, task_name, reason, target_dir)
         target = next(session["target"] for session in sessions if session["role"] == role)
     session_manifest = build_session_manifest(state, role, status, task_name, reason, sessions)
     recovery_order = list(session_manifest.get("recovery_order", []))

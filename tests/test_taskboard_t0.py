@@ -99,6 +99,21 @@ class TaskboardT0Test(unittest.TestCase):
         self.assertEqual(output["backend_policy"]["reason"], "explicit-mode")
         self.assertEqual(len(output["launch_commands"]), 3)
 
+    def test_generated_commands_embed_absolute_root(self):
+        # Field finding 2026-07: subagent prompts carried `--root .`, which lands
+        # on the wrong board whenever the spawning session's cwd is not the
+        # project root (terminal launches have Set-Location; subagents do not).
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "docs" / "taskboard").mkdir(parents=True)
+            output = self.run_t0(root, "--goal", "Fix the README typo")
+
+        target = output["managed_sessions"][0]["target"]
+        self.assertIn(f'--root "{root}"', target)
+        self.assertNotIn("--root . ", target)
+        prompt = output["subagent_prompts"][0]["prompt"]
+        self.assertIn(f'--root "{root}"', prompt)
+
     def test_dispatches_highest_priority_active_task_with_role_target(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -117,7 +132,7 @@ class TaskboardT0Test(unittest.TestCase):
         self.assertIn("完成登录功能", output["target"])
         self.assertIn("T2", output["target"])
         self.assertIn("taskboard.py", output["target"])
-        self.assertIn("--root . alive T2", output["target"])
+        self.assertIn(f'--root "{root}" alive T2', output["target"])
         self.assertIn("--task TASK-001.v1.", output["target"])
         self.assertIn("--assignment-id T2:TASK-001.v1.", output["target"])
         self.assertIn("Role runtime contract", output["target"])
@@ -164,9 +179,9 @@ class TaskboardT0Test(unittest.TestCase):
         self.assertEqual(len(output["managed_sessions"]), 3)
         self.assertEqual(output["managed_sessions"][0]["command"], "/taskboard-dev T1")
         self.assertIn("taskboard.py", output["target"])
-        self.assertIn("--root . alive T1", output["target"])
+        self.assertIn(f'--root "{root}" alive T1', output["target"])
         self.assertIn("taskboard_sessions.py", output["target"])
-        self.assertIn("--root . heartbeat --role T1", output["target"])
+        self.assertIn(f'--root "{root}" heartbeat --role T1', output["target"])
         self.assertIn("创建或修订", output["target"])
 
     def test_t0_output_includes_goal_intake_packet_not_requirements(self):
@@ -708,7 +723,7 @@ class TaskboardT0Test(unittest.TestCase):
         for text in target_texts:
             self.assertIn("Idle recheck contract", text)
             self.assertIn("taskboard.py", text)
-            self.assertIn("--root . cycle", text)
+            self.assertIn(f'--root "{root}" cycle', text)
             self.assertIn("idle-recheck", text)
             self.assertIn("Do not terminate just because this role queue is empty", text)
             self.assertIn("Do not cancel the client /loop", text)
