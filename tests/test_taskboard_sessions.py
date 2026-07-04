@@ -38,6 +38,23 @@ class TaskboardSessionsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout)
         return json.loads(result.stdout)
 
+    def test_heartbeat_text_output_does_not_crash(self):
+        # Field finding 2026-07: worker prompts embed this exact command without
+        # --format json; the probe-shaped format_text crashed on heartbeat payloads.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "--root", str(root), "heartbeat", "--role", "T1"],
+                cwd=ROOT,
+                encoding="utf-8",
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                check=False,
+            )
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("role=T1", result.stdout)
+        self.assertNotIn("KeyError", result.stdout)
+
     def test_heartbeat_then_probe_reports_role_alive(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
