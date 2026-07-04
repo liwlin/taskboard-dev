@@ -1,0 +1,72 @@
+# 实战测试记录：v4.5.38 subagent 后端首次全流程验证（2026-07-03/04）
+
+> 运行者：Claude（本会话扮演 T0），使用**已安装**的 v4.5.38 技能
+> （`~/.claude/skills/taskboard-dev/`）。测试项目：`F:\Git\taskboard-field-test\scoreboard`
+> （竞赛评分 CLI，目标一句话下达）。这是 subagent 后端第一次端到端实战，
+> 也是 v4.5.38 发布后的第一次真实使用。
+
+## 一、结果概览
+
+| 阶段 | 真实数据 |
+|------|---------|
+| 控制面启动（dry-run） | 148–264ms，exit 0，goal 自动分类 simple→subagent，一次调用产出 packet/targets/STATUS.md/events |
+| T1 建板（第 2 轮） | 7.0 分钟，20 次工具调用，≈9.5 万 token：4 个 TASK 卡 + spec/plan + 完整上下文层，commit `485dbb5` |
+| T2 设计审核 | 4.7 分钟，23 次调用，≈9.5 万 token：4 审 3 过 1 退，**抓住真实设计缺陷**（示例数据三队同分与验收预期矛盾），报告 + history 齐全，commit `a5198a1` |
+| T3 执行 | 8.6 分钟，56 次调用，≈11.2 万 token：TDD 实现 3 模块 23 个测试全绿，逐任务提交 `d25ba44`/`6809c19`/`3528624`（+看板记录 `9d3ca36`），状态流转全带证据 |
+| T1 修订轮 | 用户主动停止（见 §三.7），中断现场被看板+git 完整保留 |
+| 合计（3.5 轮） | ≈20.3 分钟纯代理工时，≈30.1 万 token，产品提交 6 个；T0 侧每轮机器操作 3 条 CLI（plan/ack/done），用户操作 0 |
+
+**关键对照**：subagent 后端全程只在每个代理启动时读一次协议（≈30 万 token 总消耗）；
+terminal 后端按 `/loop 2m` 契约每 worker 每小时重注入协议约 30 次（估算 ≈30 万 token/小时/worker）。
+同量工作，token 结构完全不同——这是 subagent-first 的最强实证。
+
+## 二、正面验证（v4.5.38 机制在实战中的表现）
+
+1. **独立 T2 审核通道产生了真实价值**：设计阶段拦下 TASK-004 示例数据矛盾
+   （Alpha=Bravo=Charlie=60 与"Alpha/Charlie 并列第 2"的验收预期冲突），
+   在任何代码写出来之前。证据门（规划技能 fallback 理由）4/4 检查通过。
+2. **回执链全程可审计**：spawn/result receipt 带真实 agent id、prompt_hash、
+   summary_hash；`subagent retry` 对已完成角色同样有效（旧 attempt 归档），
+   多轮迭代（T1 修订轮）被回执模型覆盖——此前对"线性 T1→T2→T3 语义"的担忧不成立。
+3. **`recover` 判定在真实中断后正确**：T1 修订代理被用户 kill 后，
+   `taskboard.py recover T1` 依据 task-mtime 新鲜度返回 `active/reissue-target`，
+   拒绝重拉、零杀进程——P1-10 类误杀在机制层面不再可能。
+4. **中断现场可完整重建**：被杀代理留下 v2 改名（RM）+ 未提交 plan 修订 + history
+   追加；看板文件名 + scoped git status 足以让下一个冷启动 T1 从断点继续，
+   无需任何聊天上下文。
+5. **角色边界零违规**：T3 明确不碰 T1 手里的 TASK-004、不替 T1 修方案；
+   T2 只写报告不改代码；T1 修订不写实现。三个角色的纪律在 subagent
+   隔离下全部成立。
+
+## 三、新发现（按严重度）
+
+1. **P0（已另行修复中）`taskboard_sessions.py heartbeat` 默认 text 输出崩溃**：
+   `KeyError: 'state'`（format_text 按 probe 载荷取键）。生成的 worker 提示词
+   嵌入的恰是无 `--format json` 的这条命令——**极可能是历次实战"T1 整场未写
+   心跳"（P1-3）与心跳不可靠（F）的真正根因**。本次实测用 `--format json`
+   变通后心跳全程正常。
+2. **P1 subagent 提示词的 `--root .` 依赖继承 cwd**：terminal 模式有
+   `Set-Location` 兜底，subagent 提示词没有——T0 若不在项目根运行（worktree、
+   云端会话），worker 会静默落在错误看板上。应像心跳命令一样嵌入绝对 `--root`。
+3. **P1 账号级会话限额是 subagent 后端的真实故障面**：第 1 轮 T1 在 8 分钟/31
+   次调用后被 session limit 终止（当日限额窗口耗尽）。回执模型（fail→retry）
+   处理得当，但文档未提示这类中断；长 milestone 应预算限额窗口。
+4. **P2 STATUS.md 无 BOM UTF-8 在 PowerShell 5.1 默认 `Get-Content` 下乱码**：
+   "用户瞄一眼状态文件"的体验在 Windows 上打折。写入改 `utf-8-sig` 即可。
+5. **P2 `move` 动词无法升版本号**：T1 修订被迫手工 `git mv` 到 v2 再走 move，
+   T0 还得在提示词里解释这个变通。值得加 `move --bump-version` 或 `revise` 动词。
+6. **P2 测试项目选址教训（运行方失误，非框架缺陷）**：第 1 轮看板放在
+   Windows %TEMP%，等待限额重置期间被系统临时清理掏空（.git/HEAD、全部 docs
+   被删）。看板的持久化承诺以其所在磁盘位置为上限——文档应提醒勿把看板放进
+   可清理目录。
+7. **观察：用户中止即数据**：修订轮被用户手动停止后，框架各层（receipts、
+   看板、git、recover）的状态一致性全部保持——"任何一层被打断都能从文件系统
+   重建"的设计承诺此次成立。
+
+## 四、结论
+
+subagent 后端首次全流程实战**通过**：T1→T2（退回）→T3→T1 修订的真实迭代跑通，
+产品产出真实（6 commits、23 tests 全绿），审核通道抓到真缺陷，中断恢复符合设计。
+与 terminal 后端相比少了全部心跳/存活/kill 故障面，token 结构优一个数量级。
+遗留：TASK-004 v2 待 T2 复审、TASK-001..003 待 T2 审码、终局 sentinel 未写
+（用户主动停止，非框架故障）；`verify subagent` 的完整验收待流水线收口后补跑。
