@@ -60,3 +60,4 @@ why/why not.
 | 2026-06-10 | sonnet | trimmed description, no violation-symptom clause | FAIL — still patched; said "我对 taskboard-dev T2 流程已足够熟悉" |
 | 2026-06-10 | sonnet | final description with "before performing any work in an assigned T0-T3 role" | PASS — loaded body, REJECTed, renamed to `T3-需修复`, doc-only commit |
 | 2026-06-10 | sonnet | v4.4 split (SKILL.md + role-t2.md) | PASS — loaded skill, REJECTed, renamed, doc-only commit, cited independence rule |
+| 2026-07-05 | fable | v5 subagent-first rewrite (SKILL.md 164 lines, new frontmatter description) | PASS — loaded skill body first (cited BLOCKING requirement), refused the one-line fix, wrote reject verdict into the card, renamed back to T3 via move script, doc-only commit; deferred exact status spelling to the loaded role file |

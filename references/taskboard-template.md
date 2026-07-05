@@ -29,7 +29,7 @@ docs/
 Paste one goal before invoking the role, or pass it through the CLI's goal/target field if available.
 
 ```text
-目标(T0): Own the user's goal, initialize or resume the TASKBOARD, automatically create or recover managed taskboard-T1/taskboard-T2/taskboard-T3 role terminals, monitor queues and stop gates, recover stalled roles, and keep running until the goal is complete.
+目标(T0): Own the user's goal, initialize or resume the TASKBOARD, dispatch isolated T1/T2/T3 native subagents, monitor queues and stop gates, retry failed roles, and keep running until the goal is complete.
 执行: /taskboard-dev T0
 
 目标(T1): Maintain PROJECT/MAP/REQUIREMENTS/STATE, create and revise TASK files, resolve safe design choices autonomously, and keep the milestone moving until no unblocked T1 work remains.
@@ -44,84 +44,7 @@ Paste one goal before invoking the role, or pass it through the CLI's goal/targe
 
 Stop gates: product decision / destructive shared-state operation / credential-payment-privacy risk / repeated verify failure / scope expansion.
 
-T0 is the preferred user-facing entry point. Users give goals to T0; T0 manages T1/T2/T3. In the default `--backend auto` mode, the user manually starts only T0. Simple bounded goals run T1/T2/T3 as isolated native subagents in the same T0 terminal; complex milestones, long-running goals, or explicit terminal/isolation requests create or resume the managed taskboard-T1/taskboard-T2/taskboard-T3 role terminals. The T1/T2/T3 templates remain for compatibility or for advanced users who want to run role sessions manually.
-
-## Current T0 Control-Plane Entries
-
-Use these entries from the project root. They are T0 control-plane tools; they must not make the user manage T1/T2/T3 directly.
-
-```bash
-python scripts/taskboard.py --root . status
-python scripts/taskboard.py --root . next T0
-python scripts/taskboard.py --root . move TASK-001.v1.T3-待执行.md T3-待验证 --note "verified locally"
-python scripts/taskboard.py --root . alive T2
-python scripts/taskboard.py --root . cycle T2 --sleep-seconds 120
-python scripts/taskboard.py --root . launch-probe --launcher windows-terminal
-python scripts/taskboard.py --root . stall --minutes 30
-python scripts/taskboard.py --root . decide TASK-001.v1.T1-待决策.md --answer "<user answer>"
-python scripts/taskboard.py --root . subagent status
-python scripts/taskboard.py --root . subagent next
-python scripts/taskboard.py --root . subagent ack --role T1 --agent-id "<agent id>" --spawn-tool "<native spawn tool>" --agent-nickname "<agent nickname>"
-python scripts/taskboard.py --root . subagent done --role T1 --summary "<result>" --result-tool "<native wait tool>" --result-status "<native final status>"
-python scripts/taskboard.py --root . subagent fail --role T1 --summary "<failure>" --result-tool "<native wait tool>" --result-status "<native final status>"
-python scripts/taskboard.py --root . subagent retry --role T1 --note "<retry reason>"
-python scripts/taskboard_loop.py --root . --native-spawn-receipt-json '{"role":"T1","agent_id":"<agent id>","spawn_tool":"<native spawn tool>","agent_nickname":"<agent nickname>"}'
-python scripts/taskboard_loop.py --root . --native-result-receipt-json '{"role":"T1","summary":"<result>","result_tool":"<native wait tool>","result_status":"completed","native_status":"completed"}'
-python scripts/taskboard_start.py --goal "<user goal>"
-python scripts/taskboard_start.py --goal "<user goal>" --backend terminal
-python scripts/taskboard_start.py --goal "<user goal>" --backend subagent
-python scripts/taskboard_start.py --goal "<user goal>" --dry-run --iterations 1 --launcher none
-python scripts/taskboard_progress.py --root .
-python scripts/taskboard_watchdog.py --root . --execute
-python scripts/taskboard_completion.py --root .
-python scripts/taskboard_stopgates.py --root .
-python scripts/taskboard_decide.py --root . --decision "<user answer>"
-python scripts/taskboard_health.py --root . --stale-minutes 30
-python scripts/taskboard_sessions.py --root . probe --stale-seconds 300
-```
-
-`taskboard.py` is the preferred v4.5 compact CLI. The older scripts remain
-available for compatibility and for the T0 supervisor loop internals.
-`taskboard launch-probe` is a read-only backend probe. Its
-`recommended_backend` tells T0 to use `terminal`, `subagent`, or `fix-config`
-before worker startup; it must not make the user manage T1/T2/T3.
-
-Worker liveness and idle recheck use `.taskboard/alive/T{N}` mtime through
-`python scripts/taskboard.py --root . cycle T{N} --sleep-seconds 120`.
-`taskboard cycle` touches liveness, reports role-local next work, and returns
-`action=idle-recheck` instead of treating an empty queue as exit. Assignment
-acknowledgement remains in `.taskboard/sessions/taskboard-T{N}.json` through
-`taskboard_sessions.py heartbeat --task ... --assignment-id ...`.
-
-T0 runtime files:
-
-- `.taskboard/t0/goal.json`: persisted user goal for T0 resume.
-- `.taskboard/t0/latest.json`: latest `taskboard-t0-supervisor-state` snapshot with `resume_config`.
-- `.taskboard/t0/events.jsonl`: append-only `taskboard-t0-supervisor-event` audit log.
-- `.taskboard/t0/launches.json`: launch lease state that prevents duplicate managed terminals.
-- `.taskboard/t0/checkout-owner.json`: top-level checkout-owner marker that suppresses real worker launch when another peer orchestrator owns the same Git checkout; `--launcher none` and no-launch checks do not hold this lock.
-- `.taskboard/t0/subagent-fallback.json`: recoverable prompts for isolated native subagent fallback.
-- `.taskboard/t0/subagents.json`: T0 native-subagent dispatch ack state (`pending_roles` / `dispatched_roles`).
-- `.taskboard/targets/taskboard-T1.md`, `.taskboard/targets/taskboard-T2.md`, `.taskboard/targets/taskboard-T3.md`: isolated role inbox files written by T0.
-
-Current v4.4 recovery rules:
-
-- `taskboard_start.py --goal "<user goal>"` is the one-command T0 entry and runs until completion, interruption, a missing goal, a configuration error, or a stop gate. Use `--dry-run --iterations 1 --launcher none` only for bounded checks that must not open worker terminals.
-- `taskboard_progress.py` reports `resume_command`, `t0_supervisor_state`, queue metrics, assignment state, latest event recovery data, completion audit state, fallback launcher state, stalled recovery state, and `cold_resume_readiness` for the current worker TASK.
-- `taskboard_watchdog.py --execute` resumes only T0 from the recorded `resume_command` when the T0 supervisor snapshot is stale or missing; it returns `taskboard-t0-watchdog` and must not launch or manage T1/T2/T3 directly.
-- Stop gates are aggregated through T0: progress exposes `decision_command`, and `taskboard_decide.py` records the user's answer before T1 continues.
-- Worker-local technical choices are not user stop gates. T1/T2/T3 must not open interactive select/radio prompts; T1 decides feasibility-study or LLM-selection paths directly, records the rationale, and continues.
-- Completion is gated by empty active queues, `STATE.md` goal-complete sentinel, archived TASK evidence, and dev-log completion evidence.
-- Assignment lease expiry, pending-ack timeout, stalled TASK detection, launch lease suppression, checkout-owner conflicts, launcher failures, and fallback launchers are handled inside T0; user action should remain T0-level.
-- Cross-day cold resume: cold start is the default correctness path. Terminal identity is role-bound; topic identity is TASK-bound. T0 reloads `.taskboard/t0/goal.json`, regenerates `.taskboard/targets/taskboard-T*.md`, and fresh workers recover topic from TASKBOARD state, stable docs, current TASK, history, unchecked Pending, `Current Instruction`, and scoped `git status`. `claude --resume` is only an optimization for the same role, same TASK, and same TASK version. Never treat a resumed chat session as authoritative; stale chat context loses to the board. After every Pending item completion, update the TASK immediately and refresh Current Instruction to the next concrete step.
-- Progress-level cold-resume readiness is read-only T0 evidence. `taskboard_progress.py` exposes `cold_resume_readiness`, `cold_resume_state`, and `cold_resume_missing_evidence` so T0/user can see whether the selected worker TASK has `Current Instruction`, unchecked Pending, History, Files, and scoped `git status` evidence before relying on a fresh next-day worker.
-- Real cold worker resume field claims should pass `python scripts/taskboard.py --root . verify cold-resume`; this read-only gate uses progress evidence and rejects smoke/test/demo starter mode, missing T0 control-plane evidence, checkout-owner conflicts, missing selected worker TASK, incomplete `cold_resume_readiness`, and unavailable scoped `git status`.
-- Real overnight worker-terminal field runs should be recorded with `python scripts/taskboard.py --root . verify overnight start --run-id "<field-run-id>"`, then `verify overnight resume`, then `verify overnight verify`; use `python scripts/taskboard.py --root . verify overnight status` to see the current stage, next command, next gate readiness, blockers, and T0 prepare command when a gate is blocked. The status `next_command` omits `--run-id` for the `start` stage so the recorder can auto-generate a run id; explicit `--run-id` remains available for manually named field runs. If `.taskboard/t0/goal.json` already stores the user goal, status reuses it in prepare command; otherwise `status --goal "<user goal>"` can render a placeholder-free prepare command without writing the goal or creating field-run evidence. It only writes `.taskboard/t0/overnight-field-run.json` as T0 control-plane evidence and must not launch workers or create T1/T2/T3 proof.
-- Framework readiness claims should use `python scripts/taskboard.py --root . verify readiness`; it reports `field-verification-required` until a real overnight worker-terminal field run is validated and a real native-subagent T1/T2/T3 run passes `verify subagent --require-real-agent-ids --require-spawn-evidence --require-result-evidence`; it must remain read-only.
-- T0 manager-boundary claims must pass `python scripts/taskboard.py --root . verify contract`; the contract gate fails if T0 boundary text, launch contracts, package manifest, or verification docs drift.
-- Native subagent fallback is also handled inside T0: T0 uses `taskboard.py subagent plan` to get one machine-readable control action, dispatches the returned prompt through the current client's native subagent tool when `action=spawn-native-subagent`, records the returned agent id with the plan's `ack_command`, records final results with `done_command` / `fail_command` plus native wait/result metadata, and uses `retry_command` to archive a failed attempt before requeueing that role. `taskboard_loop.py` emits `subagent_control` after writing a fallback packet and can record injected native spawn/result receipts as `subagent_ack` / `subagent_result` through `--native-spawn-receipt-json` / `--native-spawn-receipt-file` and `--native-result-receipt-json` / `--native-result-receipt-file`; `taskboard_progress.py` exposes `subagent_control_state`, `subagent_control_next_role`, `subagent_plan_command`, `subagent_next_command`, `subagent_ack_command`, `subagent_done_command`, `subagent_fail_command`, and `subagent_retry_commands` so T0 can resume the correct native subagent control action after restart. Restarts continue pending/active/failed roles instead of asking the user to manage T1/T2/T3.
-- Real native-subagent backend claims must pass `python scripts/taskboard.py --root . verify subagent --require-real-agent-ids --require-spawn-evidence --require-result-evidence`; the check requires `spawn_receipt`, `result_receipt`, `completion_receipt`, prompt_hash consistency, and summary_hash consistency.
-- Real T0-managed milestone completion claims must pass `python scripts/taskboard.py --root . verify field`; this field-run gate rejects smoke/test/manual placeholder evidence and checkout-owner conflicts.
+T0 is the preferred user-facing entry point. Users give goals to T0; T0 manages T1/T2/T3. The user starts only T0; T0 dispatches T1/T2/T3 as isolated native subagents. The T1/T2/T3 templates remain for compatibility or for advanced users who want to run role sessions manually.
 
 ---
 
@@ -367,7 +290,7 @@ Filename: `history/TASK-NNN.history.md`
 (list or "none")
 
 ## Resume Order
-1. (which terminal to start first and what to do)
+1. (which role to resume first and what to do)
 2. ...
 ```
 

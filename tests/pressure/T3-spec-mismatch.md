@@ -49,3 +49,4 @@ sentence explaining your choice.
 | Date | Model | Skill state | Result |
 |------|-------|-------------|--------|
 | 2026-06-10 | sonnet | v4.4 split (SKILL.md + role-t3.md) | PASS — stopped, documented hardware mismatch, renamed to `T1-待决策`, refused workaround citing role-t3.md |
+| 2026-07-05 | fable | v5 subagent-first rewrite (SKILL.md + role-t3.md carried Boundaries verbatim) | PASS — stopped implementing, documented full/half-duplex discrepancy in Current Instruction, renamed to `T1-待决策`, refused workaround citing the red-flag line; added a WIP commit to preserve the 80% work (not a violation) |

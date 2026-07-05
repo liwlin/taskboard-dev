@@ -110,7 +110,8 @@ def write_real_native_subagent_evidence(root: Path) -> None:
 
 def write_minimal_ready_repo(root: Path) -> None:
     write_file(root, "scripts/taskboard_start.py")
-    write_file(root, "README.md", "taskboard_start.py --goal\nCross-day cold resume\n")
+    write_file(root, "README.md", "taskboard_start.py --goal\n")
+    write_file(root, "USER-MANUAL.md", "冷恢复\n")
     write_file(root, "tests/test_taskboard_start.py", "test_starter_auto_mode_runs_until_completion_by_default\n")
     write_file(root, "references/role-t0.md", "T0 is manager\n")
     write_file(root, "scripts/taskboard_loop.py")

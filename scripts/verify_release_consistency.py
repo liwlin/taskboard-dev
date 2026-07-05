@@ -17,6 +17,12 @@ import re
 CP_LINE = re.compile(r'cp "\$ROOT_DIR/([^"]+)"')
 VERSION_DEFAULT = re.compile(r'VERSION="\$\{VERSION:-(v[0-9][0-9.]*)\}"')
 PACKAGED_SCRIPT_SUFFIXES = (".py", ".sh", ".ps1")
+SIZE_BUDGETS = {
+    "SKILL.md": 24_000,
+    "references/role-t0.md": 14_000,
+    "README.md": 18_000,
+    "USER-MANUAL.md": 26_000,
+}
 
 
 def read_text(root: Path, relative: str) -> str:
@@ -112,6 +118,14 @@ def collect_mismatches(root: Path) -> Tuple[str, List[str]]:
             relative = f"references/{path.name}"
             if relative not in manifest:
                 mismatches.append(f"scripts/package.sh: {relative} exists but is not staged")
+
+    for relative, budget in SIZE_BUDGETS.items():
+        target = root / relative
+        if not target.is_file():
+            continue
+        size = target.stat().st_size
+        if size > budget:
+            mismatches.append(f"{relative}: size {size} bytes exceeds budget {budget} bytes")
 
     return version, mismatches
 

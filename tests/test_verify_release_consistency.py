@@ -148,6 +148,22 @@ class VerifyReleaseConsistencyTest(unittest.TestCase):
         self.assertEqual(returncode, 1)
         self.assertTrue(any("demo_tool.py" in item for item in payload["mismatches"]), payload)
 
+    def test_over_budget_doc_size_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_consistent_repo(root)
+            (root / "README.md").write_text(
+                "# taskboard-dev\n\n当前版本：**v9.9**\n" + "x" * 20_000,
+                encoding="utf-8",
+            )
+            returncode, payload = self.run_check(root)
+
+        self.assertEqual(returncode, 1)
+        self.assertTrue(
+            any("README.md" in item and "budget" in item for item in payload["mismatches"]),
+            payload,
+        )
+
     def test_real_repo_is_consistent(self):
         returncode, payload = self.run_check(ROOT)
         self.assertEqual(returncode, 0, payload.get("mismatches"))

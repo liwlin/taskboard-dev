@@ -160,7 +160,7 @@ def collect_readiness(root: Path) -> dict[str, object]:
                 ("field cold acceptance exists", path_exists(root, "scripts/taskboard_cold_resume_acceptance.py")),
                 ("unified cold-resume verify entry exists", contains(root, "scripts/taskboard.py", 'suite == "cold-resume"')),
                 ("cold acceptance tests exist", contains(root, "tests/test_taskboard_cold_resume_acceptance.py", "test_acceptance_passes_with_real_t0_progress_and_cold_resume_evidence")),
-                ("docs explain board-first resume", contains(root, "README.md", "Cross-day cold resume")),
+                ("docs explain board-first resume", contains(root, "USER-MANUAL.md", "冷恢复")),
             ],
             ["taskboard.py verify cold-resume", "taskboard_cold_resume_acceptance.py", "cold_resume_readiness"],
             "Restore cold-resume progress readiness, field acceptance, and docs.",

@@ -73,7 +73,7 @@ evidence is incomplete unless the fallback reason is explicit.
 
 T1 MUST decide role-local, reversible planning and study choices directly. Do
 not open interactive choice prompts, radio/select menus, or "Enter to select"
-questions in the T1 terminal, and do not ask T0 or the user to choose between
+questions in the T1 session, and do not ask T0 or the user to choose between
 routine research paths. For example, when evaluating an LLM option, choose the
 most conservative information-gathering path (usually compare viable providers
 first), record the rationale in the spec/plan/STATE/history, and continue.
