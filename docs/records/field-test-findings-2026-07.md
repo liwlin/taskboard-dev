@@ -208,3 +208,25 @@ User observation "T2 didn't invoke Codex" unpacked into two layers:
   should be re-synced AFTER the current milestone (mid-test upgrade lesson,
   finding 3). Verify next field round that the frontmatter tool name is
   honored by the client.
+
+### 2026-07-05 update 6: T2 debut PASS, HANDOFF pause protocol, second power loss
+
+- T2 no-Write/Edit debut COMPLETE: TASK-025 design review PASS, moved to
+  T3-待执行 via move. Verdict quality high and falsifiable - gating landed
+  exactly on Option A, safety floor (max_speed hard cap + per-joint soft
+  clamps) non-bypassable, protocol untouched, all source anchors verified,
+  no design flaws. Conclusions landed through move + review notes only; no
+  boundary-crossing writes observed. The dispatch prompt's concrete review
+  criteria visibly drove the verdict structure.
+- HANDOFF pause protocol first field exercise: on hitting the session
+  limit at a clean checkpoint, T0 chose not to start the large T3
+  implementation, wrote a 42-line HANDOFF (goal, recorded decisions incl.
+  STATE D23, per-task board table, 4-step resume plan, user to-dos), and
+  paused. Sensible extension of the pause-snapshot contract from
+  user-initiated to quota-initiated pauses.
+- Second power loss during the pause window: T0's first move was board +
+  HANDOFF integrity verification ("taskboard is file-based, power loss
+  loses nothing") - crash recovery has degraded from incident response to
+  routine procedure. Remaining checkpoints: T3 implementation, first
+  T2-待审核代码-L2 (the Codex independent-review checkpoint), real-device
+  verification (USB blocker), verify subagent authenticity gate.
