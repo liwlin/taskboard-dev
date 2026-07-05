@@ -103,6 +103,12 @@ Simulated bookkeeping is not live native-subagent execution.
 - Receipt identity: pass `--agent-id` from the completion/failure
   notification on every `subagent done` / `fail`; the ledger rejects stale
   ids from archived attempts and unknown ids.
+- Context budget watch: the T0 session itself is disposable - the board is
+  the memory. At roughly 75-80 percent context (or an approaching session
+  limit), finish the current receipt cycle, write HANDOFF at that clean
+  checkpoint, and have the user restart with /taskboard-start in a fresh
+  session. Proactive handoff is routine operation, not an incident; never
+  degrade quality to stretch a dying context.
 - Heed `dispatched_without_result` / `orphan_guidance` in `subagent plan`
   output before dealing new stations.
 
