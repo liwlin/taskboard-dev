@@ -160,3 +160,30 @@ terminate the prior client agent object via the client's task-stop facility
 (cancelling your own dispatch is not process-killing a worker). This makes
 the zombie dual-writer state unreachable regardless of ignition latency.
 Plus: reject late receipts from archived attempt ids (ledger check).
+
+### 2026-07-05 update 4: first real stop gate + finding-5 outcome + T2 debut
+
+- Stop gate debut (Product decision, TASK-024 safety gating): PASS. T1
+  escalated the spec's §7 decision, T0 surfaced exactly one question with
+  T1's recommendation attached, user answered (Option A, no enable switch),
+  decide recorded the answer into TASK-024 + STATE and the task left the
+  decision queue. Full five-class gate loop validated in the field.
+  Finding 6 (minor UX): `decide` expects the bare TASK filename, not a
+  path - the field T0 passed a path first and had to self-correct after
+  one error; help text could say "filename (resolved under docs/taskboard/)".
+  Also one `Invalid tool parameters` fallback when T0 tried a structured
+  question tool - degraded gracefully to plain-text question.
+- Finding 5 outcome (dual-writer materialized, board self-healed): the
+  zombie T1 landed authoritative files first; the active T1 then performed
+  reconciliation - detected the predecessor's output, deleted its own 4
+  duplicate T1-方案需修改 task files, fixed stale spec/TASK references.
+  Both T1s converged on one correct board; no lasting damage. Self-healing
+  worked because duplicates are filename-visible (glob), T1 writes are
+  doc-layer only, and the cold-start contract made the second T1 read the
+  board before acting. Cost: ~15 min + one reconciliation round, i.e.
+  recoverable-by-luck, not unreachable-by-design. stop-before-retry stays
+  mandatory for v5.0.0.
+- In flight: first no-Write/Edit T2 review dispatched
+  (subagent_type=taskboard-t2, TASK-025 firmware design) under a 97%
+  session-limit ceiling - if the session cuts mid-review, expected path is
+  cold resume after reset; un-landed review work is simply re-dispatched.
