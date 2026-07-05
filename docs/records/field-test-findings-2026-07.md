@@ -143,3 +143,20 @@ Findings:
   Opus session unprompted (transcript-free liveness probing, evidence-chain
   reasoning, sanctioned recovery path). The behavioral contract survives
   contact with a session it never trained with.
+
+### 2026-07-05 update 3: findings 4+5 chained into one causal incident
+
+Live escalation: the attempt declared ignition-failed at 161s ignited LATE
+(~4 min after dispatch) and ran as a zombie writer alongside the current
+attempt (ledger: archived a6947bcb... vs active a2e079db... "T1-resume-2",
+both visible as running client agents, zombie at ~64k tokens).
+
+Ledger-as-truth held: the active record identified which agent to keep;
+user action = stop the archived-attempt agent via the client UI.
+
+Root-fix decision for v5.0.0 (supersedes the probe-threshold idea):
+**stop-before-retry** - before `subagent retry` re-dispatch, T0 must first
+terminate the prior client agent object via the client's task-stop facility
+(cancelling your own dispatch is not process-killing a worker). This makes
+the zombie dual-writer state unreachable regardless of ignition latency.
+Plus: reject late receipts from archived attempt ids (ledger check).
