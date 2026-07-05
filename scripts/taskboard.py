@@ -284,14 +284,10 @@ def verify_payload(root: Path, suite: str, args) -> dict[str, object]:
     if suite == "cold-resume":
         exit_code, payload = run_script_payload(root, "taskboard_cold_resume_acceptance.py", [])
     elif suite == "field":
-        script_args = []
-        for role in args.role:
-            script_args.extend(["--role", role])
+        script_args = ["--require-roles", ",".join(args.role)]
         exit_code, payload = run_script_payload(root, "taskboard_live_milestone_acceptance.py", script_args)
     elif suite == "subagent":
-        script_args = []
-        for role in args.role:
-            script_args.extend(["--role", role])
+        script_args = ["--require-completed", ",".join(args.role)]
         if args.require_real_agent_ids:
             script_args.append("--require-real-agent-ids")
         if args.require_spawn_evidence:

@@ -517,6 +517,45 @@ class TaskboardCliTest(unittest.TestCase):
         self.assertEqual(payload["payload"]["kind"], "taskboard-cold-resume-acceptance")
         self.assertEqual(payload["payload"]["state"], "failed")
 
+    def test_verify_subagent_maps_roles_to_acceptance_interface(self):
+        # Regression: the facade used to forward repeated --role args that
+        # taskboard_subagent_acceptance.py does not accept (field-caught
+        # 2026-07-05: every real acceptance run died on an argparse usage
+        # error). The verb must reach the acceptance script and return its
+        # structured payload, never a usage error.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "docs" / "taskboard").mkdir(parents=True)
+            returncode, stdout = self.run_cli(
+                root,
+                "verify",
+                "subagent",
+                "--require-real-agent-ids",
+                "--require-spawn-evidence",
+                "--require-result-evidence",
+                ok=False,
+            )
+            payload = json.loads(stdout)
+
+        self.assertNotEqual(returncode, 0)
+        self.assertEqual(payload["kind"], "taskboard-verify")
+        self.assertEqual(payload["suite"], "subagent")
+        self.assertEqual(payload["payload"]["kind"], "taskboard-subagent-acceptance")
+        self.assertNotIn("unrecognized arguments", json.dumps(payload))
+
+    def test_verify_field_maps_roles_to_acceptance_interface(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "docs" / "taskboard").mkdir(parents=True)
+            returncode, stdout = self.run_cli(root, "verify", "field", ok=False)
+            payload = json.loads(stdout)
+
+        self.assertNotEqual(returncode, 0)
+        self.assertEqual(payload["kind"], "taskboard-verify")
+        self.assertEqual(payload["suite"], "field")
+        self.assertEqual(payload["payload"]["kind"], "taskboard-live-milestone-acceptance")
+        self.assertNotIn("unrecognized arguments", json.dumps(payload))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -296,3 +296,23 @@ User observation "T2 didn't invoke Codex" unpacked into two layers:
   covers agent definitions as well as skill docs. This round stays
   contract-compliant: the superpowers channel is genuinely unreachable,
   and the dispatch prompt mandates recording the fallback reason.
+
+### 2026-07-05 update 10: L2 dual-channel PASS + finding 9 - verify facade interface drift
+
+- L2 code review verdict: PASS through the correct process. Codex (as
+  T2's own tool, invoked by T2) cleared f072f42 with zero blocking/medium
+  /minor stoppers; T2's independent adversarial re-check passed all 7
+  gate criteria + py_compile, surfacing 2 non-blocking minor notes of its
+  own (log wording, cache-clear under book_follow - expected) - proof the
+  own-pass was not a rubber stamp. TASK-025 archived 完成. The field T0
+  also persisted the user-enforced review-ownership boundary into its own
+  auto-memory (cross-session retention of the correction).
+- Finding 9 (caught by running the real acceptance gate): verify facade
+  interface drift - `taskboard.py verify subagent|field` forwarded
+  repeated `--role X` args, but the acceptance scripts accept
+  `--require-completed` / `--require-roles` (comma-separated). Every real
+  acceptance invocation died on an argparse usage error while 187 unit
+  tests stayed green (no test exercised the forwarding path). Fixed:
+  facade now maps roles to each script's real interface; two regression
+  tests added asserting the verbs reach the acceptance scripts and never
+  return usage errors (189 tests green).
