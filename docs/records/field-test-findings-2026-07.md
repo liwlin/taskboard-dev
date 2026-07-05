@@ -117,3 +117,29 @@ Findings:
   classroom anti-mistouch). TASK-024 (T1-待决策) creation was interrupted by
   the power loss; expected flow after T1 retry is board-mediated stop-gate
   surfacing — will be v5's first real field stop gate.
+
+### 2026-07-05 update 2: async spawn ignition failure + zombie-writer hazard
+
+- Finding 4 (ignition failure): after the power-loss restart, the first T1
+  re-dispatch registered (ack) but never ignited - 0-byte output file, no
+  transcript writes for 161s, zero board progress, no completion/failure
+  notification. The field T0 diagnosed it correctly WITHOUT reading the
+  transcript, via three independent evidence lines (board mtime vs dispatch
+  time, output-file write probe by timestamp only, missing receipts), and
+  explicitly cited the "bookkeeping is not liveness evidence" discipline
+  before running the sanctioned fail->retry reset. Hardening candidate:
+  add one role-t0 guidance line - if the board shows no sign of life within
+  N minutes after ack, treat as stalled and fail->retry without waiting for
+  a user prompt.
+- Finding 5 (zombie-writer hazard): the client UI then listed two
+  taskboard-t1 background agents (the presumed-dead first dispatch plus the
+  fresh one). If the first was merely slow, two T1 writers share one
+  checkout. Defenses that held on paper: per-agent-id receipts with retry
+  archiving old attempts (late receipts from archived attempts must be
+  rejected as stale), and move-verb rename validation failing loudly on
+  double renames. Recommended user action recorded: dismiss the zombie
+  agent in the client UI; T0 must not kill processes.
+- Positive validation: the doc-layer discipline transferred to a field
+  Opus session unprompted (transcript-free liveness probing, evidence-chain
+  reasoning, sanctioned recovery path). The behavioral contract survives
+  contact with a session it never trained with.
