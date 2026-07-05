@@ -316,3 +316,15 @@ User observation "T2 didn't invoke Codex" unpacked into two layers:
   facade now maps roles to each script's real interface; two regression
   tests added asserting the verbs reach the acceptance scripts and never
   return usage errors (189 tests green).
+
+### 2026-07-05 update 11: authenticity gate PASSED on the live board
+
+After the finding-9 fix, `verify subagent --require-real-agent-ids
+--require-spawn-evidence --require-result-evidence` ran against the
+LeLamp board and PASSED: required=completed=[T1,T2,T3], failures=[].
+The full receipt chain - spanning two power losses, one orphan
+fail->retry reset, one zombie reconciliation, and the dual-channel L2
+code review - satisfies the strictest evidence switches. This is the
+Task-10-grade acceptance result for the v5 framework on a real project;
+remaining LeLamp work (TASK-026 real-device verification, TASK-027
+publish) is hardware-gated project work, not framework validation.
