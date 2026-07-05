@@ -92,6 +92,15 @@ Before claiming real native-subagent execution, T0 MUST run
 --require-real-agent-ids --require-spawn-evidence --require-result-evidence`.
 Simulated bookkeeping is not live native-subagent execution.
 
+**Fill the pipeline (workload sizing before dispatch).** Before each dispatch
+round, size every role queue (unblocked tasks, wave spread). When multiple
+roles hold unblocked work, dispatch them concurrently within the safe
+combinations: T2 may run alongside any role (it reads, renames, and writes
+review notes only); T1 and T3 writing concurrently in one checkout requires
+serialized commit phases or separate worktrees; never two instances of the
+same role. Record the sizing decision in the dispatch note. An idle station
+with unblocked work and no recorded reason is a scheduling defect.
+
 ### Stop-Gate Aggregation（停止门聚合）
 
 A `T1-待决策` / stop-gate TASK pauses dispatch: T0 suppresses further worker

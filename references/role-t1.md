@@ -62,6 +62,18 @@ Use manual planning only when planning skills/tools are unavailable or clearly
 inapplicable to the current client. If T1 falls back to manual planning, record
 the fallback reason in the spec, plan, or task's Current Instruction.
 
+### Workload Sizing for Parallel Decomposition
+
+Before decomposing a milestone, size it: identify independent work streams by
+Files scope and interface seams. Design the TASK breakdown for downstream
+parallelism - disjoint Files scopes and honest Depends/Wave assignments so T0
+can run multiple stations concurrently and T3 can split large tasks. The
+board's parallelism potential is decided here, at decomposition time.
+
+Record the sizing conclusion (streams found, why tasks are or are not
+parallelizable) in the plan or TASK notes. T1 itself stays single-brained for
+design decisions; sizing changes the shape of the board, not the number of T1s.
+
 ### Required Skills Evidence
 
 Before handing a task to T2, T1 must record the planning tool or skill used, the

@@ -91,6 +91,7 @@ ROLE_TOOLING_CONTRACTS = {
     "T1": (
         "Default tooling contract:\n"
         "- T1 MUST use available planning/brainstorming skills before creating or revising non-trivial active TASK files.\n"
+        "- Workload sizing before decomposition: identify independent work streams (by Files scope and interface seams) and design the TASK breakdown for downstream parallelism - disjoint Files scopes and honest Depends/Wave so multiple stations can run concurrently; record the sizing conclusion in the plan or TASK notes. Design decisions stay single-brained.\n"
         "- Preferred defaults: superpowers:brainstorming for requirement shaping and superpowers:writing-plans for implementation plans.\n"
         "- Use equivalent native planning tools when they are the active client's best fit.\n"
         "- If no planning tool is available or applicable, proceed manually and record the fallback reason in the spec, plan, or task.\n"
@@ -103,6 +104,7 @@ ROLE_TOOLING_CONTRACTS = {
         "- Degradation ladder (one rung at a time, never silently): if the Codex invocation fails, superpowers:requesting-code-review alone carries the independent channel and the degradation MUST be reported - in the review evidence and in the report back to T0. If superpowers is unreachable instead, Codex alone carries it, same reporting duty. Only when both fail may T2 fall back to the manual adversarial checklist, with the fallback reason recorded before the verdict.\n"
         "- Design/plan reviews MUST add at least one independent pass (Codex review of the spec/plan or the superpowers review skill) on top of T2's own adversarial checklist.\n"
         "- Cross-review channels are mandatory-first, not optional: skipping a reachable channel without a recorded fallback reason is a review failure, and a silent degradation (channel failed but not reported) is likewise a review failure.\n"
+        "- Workload sizing at review start: gauge the diff/plan size and the channels required, start the slowest independent channel (usually Codex) in the background first, and run your own adversarial pass in parallel; reconcile when all channels return and record the sizing note with the review evidence.\n"
         "Evidence enforcement gate:\n"
         "- Missing Required skills evidence is a review failure; return the task to the producing role unless a user override explicitly waives the evidence requirement.\n"
         "- For design reviews, missing T1 planning/brainstorming evidence returns to T1 for revision.\n"

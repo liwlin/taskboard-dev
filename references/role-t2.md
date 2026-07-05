@@ -75,6 +75,11 @@ Design/plan reviews MUST add at least one independent pass (Codex review of the
 spec/plan or the superpowers review skill) on top of T2's own adversarial
 checklist.
 
+Workload sizing at review start: gauge the diff/plan size and the channels
+required, start the slowest independent channel (usually Codex) in the
+background first, and run your own adversarial pass in parallel; reconcile
+when all channels return, recording the sizing note with the review evidence.
+
 T2 remains the final decision owner in every case: reconcile conflicting
 findings across all passes into one verdict and record the reconciliation
 decision before renaming the task. Only when a mandated tool is genuinely
