@@ -348,3 +348,26 @@ publish) is hardware-gated project work, not framework validation.
   + user enforcement. Captured: new Red Flags row ("先核实环境前提不算
   执行") and a generalized role-t0 boundary line (probing/operating
   project hardware IS execution work).
+
+### 2026-07-05 update 13: finding 8 revised + hardware-in-loop review pattern validated
+
+- Finding 8 REVISED (honest counter-observation): a later taskboard-t2
+  spawn in the same main session loaded the Skill tool successfully,
+  while the earlier post-sync spawn had failed with "not enabled in this
+  context". Agent-definition caching semantics are inconsistent /
+  client-version-dependent, not a clean session-start cache as first
+  stated. Practical guidance unchanged: start a fresh session after
+  upgrades to be safe; the whitelist fix is now confirmed live for T2.
+- Drift-fruit recycling pattern: the knowledge produced by T0's
+  boundary-violating environment probe (RNDIS broker topology, the
+  three user-only prerequisites) was converted into T2's review
+  criteria for TASK-026 ("plan must specify the config change or it is
+  an executability defect"; "user steps must be listed as prerequisite
+  Pending items - they are stop gates") rather than acted on directly.
+  Knowledge recovered, authority re-homed.
+- Hardware-in-loop review criteria (first full exercise of the
+  test-plan-as-task pattern): procedure executability, explicit broker
+  topology, safety preconditions, decidable acceptance, complete
+  environment prerequisites with user steps flagged as gates, correct
+  depends/wave/REQ mapping - a reusable template for reviewing
+  real-device verification plans.
