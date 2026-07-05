@@ -7,6 +7,7 @@ param(
     [string]$RepoRoot = (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)),
     [string]$Destination = (Join-Path $env:USERPROFILE ".claude\skills\taskboard-dev"),
     [string]$CommandsDestination = (Join-Path $env:USERPROFILE ".claude\commands"),
+    [string]$AgentsDestination = (Join-Path $env:USERPROFILE ".claude\agents"),
     [switch]$DryRun,
     [switch]$PruneStale
 )
@@ -68,6 +69,17 @@ foreach ($relative in $commandFiles) {
         New-Item -ItemType Directory -Force $CommandsDestination | Out-Null
     }
     Copy-Item $source (Join-Path $CommandsDestination (Split-Path -Leaf $relative)) -Force
+}
+
+# Role agent definitions install to the user agents directory so T0 can
+# dispatch with subagent_type taskboard-t1/t2/t3 (tool allowlists enforced).
+$agentFiles = @($manifest | Where-Object { $_ -like "agents/*" })
+foreach ($relative in $agentFiles) {
+    $source = Join-Path $RepoRoot ($relative -replace '/', '\')
+    if (-not (Test-Path $AgentsDestination)) {
+        New-Item -ItemType Directory -Force $AgentsDestination | Out-Null
+    }
+    Copy-Item $source (Join-Path $AgentsDestination (Split-Path -Leaf $relative)) -Force
 }
 
 function Test-ProtectedLocalPath {

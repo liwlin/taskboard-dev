@@ -109,6 +109,39 @@ class SyncLocalSkillTest(unittest.TestCase):
                 "start\n",
             )
 
+    def test_sync_installs_agent_files_to_agents_destination(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            repo = self.make_repo(base)
+            (repo / "agents").mkdir()
+            (repo / "agents" / "taskboard-t2.md").write_text("t2 agent\n", encoding="utf-8")
+            (repo / "scripts" / "package.sh").write_text(
+                "\n".join(
+                    [
+                        'cp "$ROOT_DIR/SKILL.md" "$STAGE_DIR/SKILL.md"',
+                        'cp "$ROOT_DIR/agents/taskboard-t2.md" "$STAGE_DIR/agents/taskboard-t2.md"',
+                        "",
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            destination = base / "dest"
+            agents_destination = base / "user-agents"
+
+            result = self.run_sync(
+                repo, destination, "-AgentsDestination", str(agents_destination)
+            )
+
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertEqual(
+                (destination / "agents" / "taskboard-t2.md").read_text(encoding="utf-8"),
+                "t2 agent\n",
+            )
+            self.assertEqual(
+                (agents_destination / "taskboard-t2.md").read_text(encoding="utf-8"),
+                "t2 agent\n",
+            )
+
     def test_prune_stale_preserves_protected_local_state(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
