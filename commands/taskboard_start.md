@@ -11,4 +11,4 @@ Goal: $ARGUMENTS
 3. Run the one-command supervisor entry from the installed skill (adjust the home path for the OS):
    - Windows PowerShell: `python "$env:USERPROFILE\.claude\skills\taskboard-dev\scripts\taskboard_start.py" --root . --goal "<goal>"`
    - POSIX shells: `python "$HOME/.claude/skills/taskboard-dev/scripts/taskboard_start.py" --root . --goal "<goal>"`
-4. Stay manager-only per the T0 role reference: let the supervisor and launch scripts drive worker recovery, and surface only true stop gates to the user.
+4. Stay manager-only per the T0 role reference: T0 advances via the subagent dispatch loop (plan -> spawn -> ack -> done/fail), preferring subagent_type taskboard-t1/t2/t3, and surfaces only true stop gates to the user.
