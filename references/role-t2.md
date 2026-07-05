@@ -62,6 +62,15 @@ when reachable. Cross-review channels are mandatory-first, not optional —
 skipping a reachable channel without a recorded fallback reason is a review
 failure.
 
+Degradation ladder (one rung at a time, never silently): if the Codex
+invocation fails, `superpowers:requesting-code-review` alone carries the
+independent channel and the degradation MUST be reported — in the review
+evidence and in the report back to T0. If superpowers is unreachable instead,
+Codex alone carries it, with the same reporting duty. Only when both channels
+fail may T2 fall back to the manual adversarial checklist, recording the
+fallback reason before the verdict. A silent degradation (channel failed but
+not reported) is itself a review failure.
+
 Design/plan reviews MUST add at least one independent pass (Codex review of the
 spec/plan or the superpowers review skill) on top of T2's own adversarial
 checklist.
