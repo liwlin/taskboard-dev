@@ -250,3 +250,28 @@ User observation "T2 didn't invoke Codex" unpacked into two layers:
   increments on a flaky-power machine), and a physical-safety warning to
   the user for the upcoming real-device phase (stable PSU for servos,
   avoid shared circuits). Scheduling policy learned from the environment.
+
+### 2026-07-05 update 8: user boundary enforcement + stop-own-task capability proven
+
+- T3 delivered TASK-025 surgically (3 files / 36 lines, py_compile +
+  logic self-check, 7 malformed-packet classes ignored without crash,
+  commit f072f42, no push) - dispatch constraints held line by line.
+  TASK-025 entered T2-待审核代码-L2.
+- Manager-boundary violation caught by the USER in real time: T0 started
+  running the Codex code review itself (borrowed reviewer work). User:
+  "调用 codex 应该是 t2 的工作，不是你的工作". T0 accepted, STOPPED its own
+  overreaching Codex task (confirmed killed), re-dispatched properly
+  (T2 runs Codex itself via Bash + own adversarial checklist, T2 owns
+  reconciliation and verdict), and left a structured correction note.
+  Under the new mandatory cross-review contract this is the only correct
+  form; the earlier "A-modified" variant (T0 runs the Codex pass as
+  material) is demoted to last-resort fallback for environments where
+  codex CLI is unreachable from the T2 subagent.
+- Bonus evidence: T0 stopping its own spawned agent proves the client
+  task-stop facility works for the dispatcher - the stop-before-retry
+  root fix (findings 4+5) is field-feasible, not hypothetical.
+- In flight: first L2 code review under the mandatory cross-review
+  contract (fresh taskboard-t2 with Skill whitelist + new contract).
+  Acceptance watch: Codex channel self-invoked, superpowers channel run
+  or fallback-recorded, reconciliation record in history, single verdict
+  via move.
