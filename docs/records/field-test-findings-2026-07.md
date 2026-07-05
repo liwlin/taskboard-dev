@@ -70,3 +70,30 @@ subagent 后端首次全流程实战**通过**：T1→T2（退回）→T3→T1 �
 与 terminal 后端相比少了全部心跳/存活/kill 故障面，token 结构优一个数量级。
 遗留：TASK-004 v2 待 T2 复审、TASK-001..003 待 T2 审码、终局 sentinel 未写
 （用户主动停止，非框架故障）；`verify subagent` 的完整验收待流水线收口后补跑。
+
+## 2026-07-05 v5 power-loss cold-resume field check (LeLamp project)
+
+Unplanned real crash: the test machine lost power mid-milestone while T0 had
+dispatched T1 (taskboard-t1 custom agent) for TASK-023.v1.T1-方案需修改.md.
+After reboot, read-only inspection via taskboard_progress.py:
+
+Verified good:
+- goal.json / queue / dispatch ledger / stop-gate state fully reconstructed
+  from disk; resume_command generated; no goal re-entry needed.
+- cold_resume_readiness honestly reported the crash telltale: Current
+  Instruction and unchecked Pending present, History entry missing (T1 died
+  before its first history write).
+- Custom agent dispatch (subagent_type taskboard-t1) had been recorded with a
+  real agent id before the crash — the receipt chain survived.
+
+Findings:
+1. Orphan-dispatch blind spot: with T1 in status=dispatched and no result
+   receipt, `subagent plan` returns dispatch-next -> T2 instead of an
+   orphan-recovery action. A disciplined T0 recovers via
+   `subagent fail --role T1` + `retry`, but the plan verb should detect
+   dispatched-without-result on an earlier recovery_order role and return a
+   recover action. Hardening candidate before v5.0.0.
+2. Cosmetic mojibake in cold_resume_readiness task field when the target
+   project's git lacks `core.quotepath false` (escaped Chinese filenames leak
+   through the scoped git status path). Display-only; other payload fields
+   render correctly.
