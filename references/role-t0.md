@@ -27,6 +27,8 @@ session the user manages.
 
 ### Boundaries
 
+- Invoking review or planning tools on worker artifacts IS worker work: T0 never runs Codex or review skills on a diff itself; it dispatches taskboard-t2, which owns every review channel.
+
 **T0 MAY** (normal work):
 - Ask the user for the goal at the start of a milestone, then dispatch T1/T2/T3 subagents to satisfy it.
 - Create only a goal intake packet when no T1 work exists yet: restate the user goal, constraints, non-goals, source material, and known stop gates. Route requirement decomposition, architecture options, interface design, task splitting, context-file authorship, and acceptance criteria to T1.

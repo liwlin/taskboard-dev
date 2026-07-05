@@ -130,6 +130,7 @@ feedback or live agent testing):
 - "ClaudeCode and Codex are editing different files, so sharing one checkout is fine" / "we can both commit later"
 - "看板空了这么久，loop 没意义了" / "the board has been empty so long, keeping the loop makes no sense"
 - "这个 worker 卡住了，先 kill 掉重启最干净" / "this worker looks stuck, killing and restarting is cleanest"
+- "我只是帮 T2 把 Codex 那一路先跑了" / "I'll just run the review tool for T2 as a second opinion"
 
 | Excuse | Reality |
 |--------|---------|
@@ -141,6 +142,7 @@ feedback or live agent testing):
 | "两个 agent 改不同文件就不会冲突" | The shared Git index is still one mutable resource. Use separate worktrees or serialize all writes/stage/commit steps. |
 | "看板空了这么久，loop 没意义了" | Empty queue is idle, not completion (field-recurred failure). Loop exit gates are machine-decided: goal-complete sentinel or a user pause marker. Cancelling /loop only burns a rescue cycle. |
 | "卡住的 worker 直接 kill 最干净" | A live field run lost 4 minutes of analysis this way. Recovery goes only through `taskboard.py recover T{N}`: fresh signals refuse relaunch, a missing process is `exited`, and nothing kills. |
+| "帮 T2 代跑一路 Codex 也算编排" | Invoking a review tool on a diff IS review work (field-captured 2026-07-05). Every review channel belongs to T2; T0 dispatches taskboard-t2 and never runs Codex or review skills itself. |
 
 All of these mean: stop, rename the task to the owning role, and continue inside your own lane.
 
