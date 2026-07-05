@@ -275,3 +275,24 @@ User observation "T2 didn't invoke Codex" unpacked into two layers:
   Acceptance watch: Codex channel self-invoked, superpowers channel run
   or fallback-recorded, reconciliation record in history, single verdict
   via move.
+
+### 2026-07-05 update 9: L2 cross-review executing; agent definitions cache at session start
+
+- L2 dispatch prompt operationalized the mandatory cross-review contract:
+  exact Codex command recipe embedded (one Bash call, codex-companion.mjs,
+  review-only safety constraints inside the task text), seven shared
+  review criteria for both channels, severity grading, verdict paths with
+  evidence requirements, and an explicit anti-rubber-stamp clause ("ALSO
+  do your own independent adversarial read - don't just rubber-stamp
+  Codex"). T2 is executing both channels itself in parallel (own
+  adversarial source-anchor read + Codex via Bash) - Plan B in its
+  intended form.
+- Finding 8 (new): agent definitions are loaded and cached at session
+  start. The freshly spawned T2 still hit "No such tool available: Skill"
+  despite the fixed definition being synced to ~/.claude/agents mid-
+  session - the running session's agent registry does not reload. The
+  whitelist fix takes effect only in a new session. Extends finding 3:
+  the migration-guide rule "start a fresh session after upgrading"
+  covers agent definitions as well as skill docs. This round stays
+  contract-compliant: the superpowers channel is genuinely unreachable,
+  and the dispatch prompt mandates recording the fallback reason.
