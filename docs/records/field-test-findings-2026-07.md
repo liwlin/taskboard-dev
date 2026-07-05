@@ -187,3 +187,24 @@ Plus: reject late receipts from archived attempt ids (ledger check).
   (subagent_type=taskboard-t2, TASK-025 firmware design) under a 97%
   session-limit ceiling - if the session cuts mid-review, expected path is
   cold resume after reset; un-landed review work is simply re-dispatched.
+
+### 2026-07-05 update 5: finding 7 - role-agent whitelists omitted the Skill tool
+
+User observation "T2 didn't invoke Codex" unpacked into two layers:
+- Not a violation for the current item: TASK-025 is a DESIGN review
+  (T2-待审核方案); the Codex/independent-tool default binds to L2/L3 CODE
+  reviews. The dispatch prompt sanctioned "manual adversarial checklist"
+  for design review, which the field T2 executed (anchor-by-anchor source
+  cross-check). The real Codex checkpoint arrives at the first
+  T2-待审核代码-L2 after T3 implements.
+- Real bug caught live: taskboard-t1/t2 tool allowlists omitted `Skill`,
+  so the dispatch prompt's own first instruction (load /taskboard-dev T{N})
+  errored ("Skill exists but is not enabled in this context") and T1's
+  mandated planning skills (superpowers:brainstorming / writing-plans) plus
+  T2's skill-based review default were physically unreachable - silently
+  degraded to permanent fallback. The worker's improvised recovery (Read
+  the skill files directly) was correct and equivalent. Fixed: `Skill`
+  added to taskboard-t1 and taskboard-t2 tools frontmatter. Local install
+  should be re-synced AFTER the current milestone (mid-test upgrade lesson,
+  finding 3). Verify next field round that the frontmatter tool name is
+  honored by the client.
