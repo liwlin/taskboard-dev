@@ -1,4 +1,4 @@
-# taskboard-dev v4.5.39 用户手册
+# taskboard-dev v5.0.0 用户手册
 
 T0 管理的 TASKBOARD 驱动开发工作流：用户只对 T0 下达目标，T0 通过原生隔离子代理派发 T1 架构师、T2 审核者、T3 执行者，任务状态只存在于 `docs/taskboard/TASK-*.md` 文件名中。默认原则是"能自动做就自动做"，只有真正的停止门才需要人确认。本手册只覆盖用户需要的四件事：启动、回答停止门、冷恢复、故障排查。角色内部纪律见 `SKILL.md` 与 `references/role-t*.md`。
 

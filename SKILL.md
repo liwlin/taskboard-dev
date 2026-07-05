@@ -10,7 +10,7 @@ description: >
   T2, or /taskboard-dev T3, or start end-to-end with /taskboard-start.
 ---
 
-# TASKBOARD-Driven Development v4.5.39
+# TASKBOARD-Driven Development v5.0.0
 
 T0 编排的协作开发：用户把一个目标交给 T0，T0 以隔离的原生 subagent 派发 T1 架构师、T2 评审员、T3 执行者，直到目标完成或命中停止门。状态编码在文件名里，轮询只用 Glob、零文件内容读取；只读上下文层（PROJECT/MAP/REQUIREMENTS/STATE）是跨会话记忆。模板与目录结构见 `references/taskboard-template.md`。
 

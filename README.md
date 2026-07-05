@@ -2,7 +2,7 @@
 
 `taskboard-dev` 是一个给 Claude Code 等 agent CLI 使用的**文件名即状态机的多角色自动开发框架**（v5 起 subagent-first）。用户把目标交给 T0，T0 通过原生隔离子代理（native subagents）派发 T1 架构师、T2 审核者、T3 执行者；任务状态只存在于 `docs/taskboard/TASK-{NNN}.v{V}.{STATUS}.md` 文件名中，队列发现只读文件名，空闲轮询几乎不消耗 token。T0 只做管理——需求拆解归 T1，审核验证归 T2，实现提交归 T3；除五类停止门（产品决策 / 破坏性操作 / 凭据-付费-隐私 / 重复失败 / 范围扩张）外全部自动执行。适合 5–20 个任务规模的 milestone / feature batch。
 
-当前版本：**v4.5.39**
+当前版本：**v5.0.0**
 
 ## 安装
 
