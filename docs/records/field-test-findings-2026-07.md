@@ -230,3 +230,23 @@ User observation "T2 didn't invoke Codex" unpacked into two layers:
   routine procedure. Remaining checkpoints: T3 implementation, first
   T2-待审核代码-L2 (the Codex independent-review checkpoint), real-device
   verification (USB blocker), verify subagent authenticity gate.
+
+### 2026-07-05 update 7: T3 dispatched; finding-7 scope confirmed; cross-role knowledge propagation
+
+- Finding 7 scope confirmed in the field: taskboard-t3 (full toolset)
+  loaded the Skill tool successfully ("Successfully loaded skill") - the
+  startup-gate breakage was strictly the t1/t2 allowlist omission, already
+  fixed at e292df2.
+- Cross-role knowledge propagation observed: T2's design-review remarks
+  (four-key int() validation, do-not-touch _last_msg_time to protect the
+  book_follow watchdog, log debouncing at 20Hz) appeared verbatim as "T2
+  提示" constraints inside T3's implementation brief. Workers share no chat
+  history; T0 aggregated reviewer knowledge through the board and
+  re-injected it into the next dispatch - the blackboard handoff model
+  carrying actionable constraints, not platitudes.
+- Environmental adaptation by the field T0 after the second power loss:
+  correct stall-semantics reading ("stalled = no worker running, not
+  damage"), proactive commit-early instruction to T3 (crash-safe
+  increments on a flaky-power machine), and a physical-safety warning to
+  the user for the upcoming real-device phase (stable PSU for servos,
+  avoid shared circuits). Scheduling policy learned from the environment.
