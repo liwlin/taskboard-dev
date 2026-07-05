@@ -74,6 +74,14 @@ Record the sizing conclusion (streams found, why tasks are or are not
 parallelizable) in the plan or TASK notes. T1 itself stays single-brained for
 design decisions; sizing changes the shape of the board, not the number of T1s.
 
+Self-spawn judgment (research only): when sizing reveals large independent
+research streams, T1 may probe for a native subagent tool in its own context
+and fan out READ-ONLY research children (code archaeology, datasheet reading,
+option surveys). Children inherit every T1 MUST NOT - no source edits, no
+design verdicts; delegation never launders a boundary. If no spawn capability
+exists in this context, record the fallback reason and research solo. All
+findings flow back into this one T1 brain, which alone makes design decisions.
+
 ### Required Skills Evidence
 
 Before handing a task to T2, T1 must record the planning tool or skill used, the

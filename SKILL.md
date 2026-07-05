@@ -22,7 +22,7 @@ T0 编排的协作开发：用户把一个目标交给 T0，T0 以隔离的原�
 4. **恢复信息是暂停时快照，不是常驻状态。** HANDOFF.md 只在用户显式暂停时写入，没有 per-task sidecar 文件。
 5. **为 5–20 任务规模设计。** 不设 phase 层。REQUIREMENTS.md 是带优先级和 REQ-ID 的扁平列表。里程碑超出该范围才评估 phase 层。
 
-采用的多智能体模式：Manager/Worker（T0 只管理，T1/T2/T3 是有边界的 worker）、Blackboard（`docs/taskboard/TASK-*.md` 文件名即共享看板，交接不依赖私有聊天历史）、Independent Critic（T2 独立于 T0/T3，T0 不得以 T2 身份批准自己的编排决定，T3 不得评审自己的实现）、Stop-Gate Aggregation（T1/T2/T3 都能发现停止门，但只有 T0 例行面向用户上浮）。
+采用的多智能体模式：Manager/Worker（T0 只管理，T1/T2/T3 是有边界的 worker）、Blackboard（`docs/taskboard/TASK-*.md` 文件名即共享看板，交接不依赖私有聊天历史）、Independent Critic（T2 独立于 T0/T3，T0 不得以 T2 身份批准自己的编排决定，T3 不得评审自己的实现）、Stop-Gate Aggregation（T1/T2/T3 都能发现停止门，但只有 T0 例行面向用户上浮）。子代理继承派发者的全部 MUST NOT：让子代理去做你被禁止的事，等同你亲手违规（委托不洗白边界）。
 
 ## 状态机与流转
 

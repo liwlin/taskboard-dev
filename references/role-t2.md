@@ -80,6 +80,14 @@ required, start the slowest independent channel (usually Codex) in the
 background first, and run your own adversarial pass in parallel; reconcile
 when all channels return, recording the sizing note with the review evidence.
 
+Self-spawn judgment (read-only review children): for large diffs T2 may probe
+for a native subagent tool in its own context and fan out READ-ONLY per-slice
+review children as additional channels. Children inherit every T2 MUST NOT -
+no Write/Edit, no commits; spawning a writer equals T2 writing (delegation
+never launders a boundary). Verdict and reconciliation stay exclusively with
+T2. If no spawn capability exists, record the fallback and run channels
+serially.
+
 T2 remains the final decision owner in every case: reconcile conflicting
 findings across all passes into one verdict and record the reconciliation
 decision before renaming the task. Only when a mandated tool is genuinely
