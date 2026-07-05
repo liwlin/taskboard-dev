@@ -356,6 +356,7 @@ def build_subagent_loop_control(
             str(native_result_receipt.get("summary") or ""),
             str(native_result_receipt.get("result_tool") or ""),
             str(native_result_receipt.get("result_status") or native_status),
+            receipt_agent_id=str(native_result_receipt.get("agent_id") or ""),
         )
         next_plan = subagent_plan_payload(root)
         return {

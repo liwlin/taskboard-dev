@@ -371,3 +371,30 @@ publish) is hardware-gated project work, not framework validation.
   environment prerequisites with user steps flagged as gates, correct
   depends/wave/REQ mapping - a reusable template for reviewing
   real-device verification plans.
+
+### 2026-07-05 update 14: cluster-A reliability trio + cluster-B nits FIXED
+
+All remaining open findings fixed in one systematic pass:
+- Findings 4+5+1 (async dispatch life-cycle cluster, one root cause: the
+  control plane can only infer client-agent liveness indirectly) fixed as
+  a trio: (a) stop-before-retry - `subagent retry` payload now carries
+  `stop_before_redispatch.prior_agent_id` with a MANDATORY stop
+  instruction; (b) stale-receipt gate - `subagent done/fail` accept
+  `--agent-id` and the ledger rejects ids belonging to archived attempts
+  ("stale receipt rejected") and unknown ids; the loop's native-receipt
+  path forwards agent_id through the same gate; (c) orphan awareness -
+  `subagent plan` surfaces `dispatched_without_result` +
+  `orphan_guidance` (board-evidence liveness, stop-then-fail+retry)
+  without changing the plan state machine (fill-the-pipeline concurrency
+  stays sanctioned). role-t0 gains a "Dispatch life-cycle reliability"
+  block: ignition watch (~5 min board-silence after ack = stalled),
+  stop-before-retry, receipt identity, orphan-guidance heed.
+- Finding 2 fixed: progress cold-resume scoped git status now runs with
+  `-c core.quotepath=false` (no more escaped Chinese task names).
+- Finding 6 fixed: `decide`/`move` task argument documents bare-filename
+  resolution and the not-found error explains it.
+- Three regression tests added (stale receipt, stop-before-redispatch
+  payload, orphan surfacing): 192 tests green, contract passed, release
+  consistency passed. Remaining ledger items are migration-guide notes
+  (fresh session after upgrade incl. agent definitions; session-limit
+  budgeting; board placement) scheduled for DEVELOPMENT-RECORD-v5.0.0.

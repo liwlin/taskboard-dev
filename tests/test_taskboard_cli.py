@@ -494,6 +494,69 @@ class TaskboardCliTest(unittest.TestCase):
         self.assertEqual(len(retry_ack["record"]["attempts"]), 1)
         self.assertEqual(retry_ack["record"]["attempts"][0]["summary"], "review timeout")
 
+    def test_subagent_done_rejects_stale_receipt_from_archived_attempt(self):
+        # Field finding 2026-07-05: a declared-dead agent ignited late and could
+        # have delivered a receipt for an archived attempt. With --agent-id the
+        # ledger must reject stale and unknown ids, and accept the current one.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.write_subagent_packet(root)
+            self.run_cli(root, "subagent", "ack", "--role", "T1", "--agent-id", "agent-t1-old")
+            self.run_cli(root, "subagent", "fail", "--role", "T1", "--summary", "ignition timeout")
+            self.run_cli(root, "subagent", "retry", "--role", "T1", "--note", "redispatch")
+            self.run_cli(root, "subagent", "ack", "--role", "T1", "--agent-id", "agent-t1-new")
+
+            stale_code, stale_out = self.run_cli(
+                root, "subagent", "done", "--role", "T1",
+                "--agent-id", "agent-t1-old", "--summary", "zombie receipt",
+                ok=False,
+            )
+            unknown_code, unknown_out = self.run_cli(
+                root, "subagent", "done", "--role", "T1",
+                "--agent-id", "agent-t1-ghost", "--summary", "ghost receipt",
+                ok=False,
+            )
+            good_code, good_out = self.run_cli(
+                root, "subagent", "done", "--role", "T1",
+                "--agent-id", "agent-t1-new", "--summary", "real result",
+            )
+            payload = json.loads(good_out)
+
+        self.assertNotEqual(stale_code, 0)
+        self.assertIn("stale receipt rejected", stale_out)
+        self.assertNotEqual(unknown_code, 0)
+        self.assertIn("unknown receipt agent id", unknown_out)
+        self.assertEqual(good_code, 0)
+        self.assertEqual(payload["record"]["status"], "completed")
+        self.assertEqual(payload["record"]["agent_id"], "agent-t1-new")
+
+    def test_subagent_retry_payload_mandates_stop_before_redispatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.write_subagent_packet(root)
+            self.run_cli(root, "subagent", "ack", "--role", "T1", "--agent-id", "agent-t1-prior")
+            self.run_cli(root, "subagent", "fail", "--role", "T1", "--summary", "died mid-flight")
+
+            _, stdout = self.run_cli(root, "subagent", "retry", "--role", "T1", "--note", "reset")
+            retry = json.loads(stdout)
+
+        stop = retry["stop_before_redispatch"]
+        self.assertEqual(stop["prior_agent_id"], "agent-t1-prior")
+        self.assertIn("BEFORE re-dispatching", stop["instruction"])
+
+    def test_subagent_plan_surfaces_dispatched_without_result(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.write_subagent_packet(root)
+            self.run_cli(root, "subagent", "ack", "--role", "T1", "--agent-id", "agent-t1-live")
+
+            _, stdout = self.run_cli(root, "subagent", "plan")
+            plan = json.loads(stdout)
+
+        self.assertEqual(plan["dispatched_without_result"], ["T1"])
+        self.assertIn("stop its client agent first", plan["orphan_guidance"])
+        self.assertIn("never from ledger bookkeeping", plan["orphan_guidance"])
+
     def test_verify_release_runs_release_consistency_from_unified_cli(self):
         returncode, stdout = self.run_cli(ROOT, "verify", "release")
         payload = json.loads(stdout)

@@ -454,7 +454,7 @@ def read_scoped_git_status(root: Path, files: list[str]) -> tuple[str, str]:
         return "", "not-requested"
     try:
         result = subprocess.run(
-            ["git", "status", "--short", "--", *files],
+            ["git", "-c", "core.quotepath=false", "status", "--short", "--", *files],
             cwd=root,
             encoding="utf-8",
             errors="replace",

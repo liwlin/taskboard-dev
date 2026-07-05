@@ -200,7 +200,7 @@ def move_payload(root: Path, task_name: str, new_status: str, note: str = "", bu
     task_id, _, old_status = parse_task_name(task_name)
     source = taskboard_dir(root) / task_name
     if not source.exists():
-        raise ValueError(f"task not found: {task_name}")
+        raise ValueError(f"task not found: {task_name} (pass the bare TASK filename; it is resolved under docs/taskboard/)")
     target = move_target_path(root, source, task_name, new_status, bump_version)
     target_name = target.name
     if target.exists():
@@ -345,7 +345,7 @@ def build_parser() -> ArgumentParser:
     )
 
     decide_parser = subparsers.add_parser("decide", help="Record a T0 stop-gate decision")
-    decide_parser.add_argument("task")
+    decide_parser.add_argument("task", help="Bare TASK filename (resolved under docs/taskboard/), not a path")
     decide_parser.add_argument("--answer", required=True)
     decide_parser.add_argument("--resume-status", default="T1-方案需修改")
 
@@ -391,11 +391,13 @@ def build_parser() -> ArgumentParser:
     subagent_ack.add_argument("--note", default="")
     subagent_done = subagent_subparsers.add_parser("done", help="Record a completed native subagent")
     subagent_done.add_argument("--role", required=True)
+    subagent_done.add_argument("--agent-id", default="", help="Agent id from the completion notification; stale/unknown ids are rejected")
     subagent_done.add_argument("--summary", default="")
     subagent_done.add_argument("--result-tool", default="")
     subagent_done.add_argument("--result-status", default="")
     subagent_fail = subagent_subparsers.add_parser("fail", help="Record a failed native subagent")
     subagent_fail.add_argument("--role", required=True)
+    subagent_fail.add_argument("--agent-id", default="", help="Agent id from the failure notification; stale/unknown ids are rejected")
     subagent_fail.add_argument("--summary", default="")
     subagent_fail.add_argument("--result-tool", default="")
     subagent_fail.add_argument("--result-status", default="")
@@ -449,6 +451,7 @@ def run(args) -> dict[str, object]:
                 args.summary,
                 args.result_tool,
                 args.result_status,
+                receipt_agent_id=args.agent_id,
             )
         if args.subagent_command == "fail":
             return subagent_result_payload(
@@ -458,6 +461,7 @@ def run(args) -> dict[str, object]:
                 args.summary,
                 args.result_tool,
                 args.result_status,
+                receipt_agent_id=args.agent_id,
             )
         if args.subagent_command == "retry":
             return subagent_retry_payload(root, args.role, args.note)

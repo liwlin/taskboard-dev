@@ -92,6 +92,20 @@ Before claiming real native-subagent execution, T0 MUST run
 --require-real-agent-ids --require-spawn-evidence --require-result-evidence`.
 Simulated bookkeeping is not live native-subagent execution.
 
+**Dispatch life-cycle reliability (field-hardened 2026-07-05).**
+- Ignition watch: after ack, if the board shows no sign of life within ~5
+  minutes (no TASK mtime change, no receipts, empty agent output), treat the
+  dispatch as stalled. Judge by board evidence, never by ledger bookkeeping.
+- Stop-before-retry (MANDATORY): before `subagent retry` re-dispatch, stop
+  the prior client agent via the client's task-stop facility - the retry
+  payload carries `stop_before_redispatch.prior_agent_id`. A declared-dead
+  agent can ignite late and become a second writer in the same checkout.
+- Receipt identity: pass `--agent-id` from the completion/failure
+  notification on every `subagent done` / `fail`; the ledger rejects stale
+  ids from archived attempts and unknown ids.
+- Heed `dispatched_without_result` / `orphan_guidance` in `subagent plan`
+  output before dealing new stations.
+
 **Fill the pipeline (workload sizing before dispatch).** Before each dispatch
 round, size every role queue (unblocked tasks, wave spread). When multiple
 roles hold unblocked work, dispatch them concurrently within the safe

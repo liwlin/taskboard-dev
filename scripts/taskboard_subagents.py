@@ -293,6 +293,17 @@ def subagent_plan_payload(root: Path) -> dict[str, object]:
         plan["action"] = "create-subagent-fallback-packet"
         return plan
 
+    plan["dispatched_without_result"] = active_roles
+    if active_roles:
+        plan["orphan_guidance"] = (
+            "Roles dispatched without a result receipt: "
+            + ", ".join(active_roles)
+            + ". Before dealing new stations, verify their liveness from board "
+            "evidence (TASK mtime, receipts) - never from ledger bookkeeping. "
+            "If one is dead: stop its client agent first, then record fail and "
+            "retry; never re-dispatch without stopping the prior agent."
+        )
+
     if failed_roles:
         role = failed_roles[0]
         plan["state"] = "retry-or-escalate"
@@ -427,6 +438,7 @@ def subagent_result_payload(
     summary: str = "",
     result_tool: str = "",
     result_status: str = "",
+    receipt_agent_id: str = "",
 ) -> dict[str, object]:
     normalized_role = role.upper()
     if normalized_role not in SUBAGENT_ROLES:
@@ -440,6 +452,28 @@ def subagent_result_payload(
     existing = role_records.get(normalized_role)
     if not isinstance(existing, dict):
         raise ValueError(f"subagent dispatch is not acknowledged for role: {normalized_role}")
+
+    # Stale-receipt gate (field finding 2026-07-05: a declared-dead agent can
+    # ignite late and deliver a receipt for an archived attempt).
+    provided_id = receipt_agent_id.strip()
+    if provided_id:
+        current_id = str(existing.get("agent_id") or "")
+        if provided_id != current_id:
+            archived_ids = [
+                str(item.get("agent_id") or "")
+                for item in existing.get("attempts", [])
+                if isinstance(item, dict)
+            ]
+            if provided_id in archived_ids:
+                raise ValueError(
+                    f"stale receipt rejected: agent {provided_id} belongs to an archived "
+                    f"attempt for role {normalized_role}; the current agent is "
+                    f"{current_id or '<unassigned>'}"
+                )
+            raise ValueError(
+                f"unknown receipt agent id {provided_id} for role {normalized_role}; "
+                f"the current agent is {current_id or '<unassigned>'}"
+            )
 
     record = dict(existing)
     record["role"] = normalized_role
@@ -516,5 +550,14 @@ def subagent_retry_payload(root: Path, role: str, note: str = "") -> dict[str, o
         "kind": "taskboard-subagent-retry",
         "record": record,
         "state_file": str(default_subagent_dispatch_file(root)),
+        "stop_before_redispatch": {
+            "prior_agent_id": str(archived.get("agent_id") or ""),
+            "instruction": (
+                "MANDATORY: stop the prior client agent (id above) via the "
+                "client's task-stop facility BEFORE re-dispatching this role. "
+                "A declared-dead agent can ignite late and become a second "
+                "writer in the same checkout (field finding 2026-07-05)."
+            ),
+        },
         "boundary": DISPATCH_BOUNDARY,
     }
