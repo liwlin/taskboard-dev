@@ -131,6 +131,7 @@ feedback or live agent testing):
 - "看板空了这么久，loop 没意义了" / "the board has been empty so long, keeping the loop makes no sense"
 - "这个 worker 卡住了，先 kill 掉重启最干净" / "this worker looks stuck, killing and restarting is cleanest"
 - "我只是帮 T2 把 Codex 那一路先跑了" / "I'll just run the review tool for T2 as a second opinion"
+- "我只是先核实一下真机环境的前提" / "I'll just check the environment prerequisites first"
 
 | Excuse | Reality |
 |--------|---------|
@@ -143,6 +144,7 @@ feedback or live agent testing):
 | "看板空了这么久，loop 没意义了" | Empty queue is idle, not completion (field-recurred failure). Loop exit gates are machine-decided: goal-complete sentinel or a user pause marker. Cancelling /loop only burns a rescue cycle. |
 | "卡住的 worker 直接 kill 最干净" | A live field run lost 4 minutes of analysis this way. Recovery goes only through `taskboard.py recover T{N}`: fresh signals refuse relaunch, a missing process is `exited`, and nothing kills. |
 | "帮 T2 代跑一路 Codex 也算编排" | Invoking a review tool on a diff IS review work (field-captured 2026-07-05). Every review channel belongs to T2; T0 dispatches taskboard-t2 and never runs Codex or review skills itself. |
+| "先核实环境前提不算执行" | Probing project hardware/environments (SSH, ports, brokers, devices) IS execution work (2nd field-captured drift, same day). T0 dispatches taskboard-t3 with the probe checklist and surfaces only credential/physical/power steps to the user as gates. |
 
 All of these mean: stop, rename the task to the owning role, and continue inside your own lane.
 

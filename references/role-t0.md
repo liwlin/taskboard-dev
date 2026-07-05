@@ -28,6 +28,7 @@ session the user manages.
 ### Boundaries
 
 - Invoking review or planning tools on worker artifacts IS worker work: T0 never runs Codex or review skills on a diff itself; it dispatches taskboard-t2, which owns every review channel.
+- Probing or operating project hardware/environments (SSH, serial ports, brokers, devices) IS execution work: T0 dispatches taskboard-t3 with the probe checklist and surfaces only the human-required steps (credentials, physical actions, power) to the user as gates.
 
 **T0 MAY** (normal work):
 - Ask the user for the goal at the start of a milestone, then dispatch T1/T2/T3 subagents to satisfy it.

@@ -328,3 +328,23 @@ code review - satisfies the strictest evidence switches. This is the
 Task-10-grade acceptance result for the v5 framework on a real project;
 remaining LeLamp work (TASK-026 real-device verification, TASK-027
 publish) is hardware-gated project work, not framework validation.
+
+### 2026-07-05 update 12: second T0 boundary drift - environment probing as execution work
+
+- Second live boundary drift, same family as update 8: T0 personally ran
+  the real-device environment probes (SSH to M10, servo port checks,
+  broker port test, topology planning) - which IS the execution work of
+  TASK-026, owned by T3. The USER caught it again ("刚才测试的工作，是由
+  T0做了是吗"); T0 confessed ("第二次越界漂移"), re-homed the work
+  correctly (T2 reviews the verification plan first, then T3 executes
+  with its full toolset), and produced an excellent human-vs-T3 taxonomy:
+  only credential entry (SSH key install), physical actions (start
+  SIoT.bat), and power stability genuinely require the user - exactly
+  the stop-gate design intent.
+- Pattern across the whole field run: 2/2 boundary incidents are T0
+  self-insertion under helpful pressure; the three allowlisted workers
+  have zero boundary violations. The unwhitelisted main-session T0 is
+  the drift point; the defense layer is corpus + explicit boundary lines
+  + user enforcement. Captured: new Red Flags row ("先核实环境前提不算
+  执行") and a generalized role-t0 boundary line (probing/operating
+  project hardware IS execution work).
