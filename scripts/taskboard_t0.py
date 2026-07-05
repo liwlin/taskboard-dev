@@ -99,10 +99,10 @@ ROLE_TOOLING_CONTRACTS = {
     ),
     "T2": (
         "Default tooling contract:\n"
-        "- T2 L2 code reviews default to an independent review tool when available.\n"
-        "- Preferred defaults: Codex code review, a review subagent, superpowers:requesting-code-review, or an equivalent domain review skill.\n"
-        "- L3 code reviews MUST run dual-pass review: T2's own review plus one independent or specialized review pass.\n"
-        "- If no independent review tool is available, run the manual checklist and record the fallback reason.\n"
+        "- Code reviews (L2 and L3) MUST run cross-review: T2's own adversarial pass PLUS Codex code review (Bash: codex CLI) PLUS superpowers:requesting-code-review when reachable. T2 reconciles all passes into one verdict and records the reconciliation decision.\n"
+        "- Design/plan reviews MUST add at least one independent pass (Codex review of the spec/plan or the superpowers review skill) on top of T2's own adversarial checklist.\n"
+        "- Cross-review channels are mandatory-first, not optional: skipping a reachable channel without a recorded fallback reason is a review failure.\n"
+        "- Only when a mandated tool is genuinely unreachable in the environment may T2 fall back to the manual checklist, recording the fallback reason before the verdict.\n"
         "Evidence enforcement gate:\n"
         "- Missing Required skills evidence is a review failure; return the task to the producing role unless a user override explicitly waives the evidence requirement.\n"
         "- For design reviews, missing T1 planning/brainstorming evidence returns to T1 for revision.\n"

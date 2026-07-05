@@ -420,10 +420,10 @@ class TaskboardT0Test(unittest.TestCase):
         self.assertIn("record the fallback reason", t1_text)
 
         self.assertIn("Default tooling contract", t2_text)
-        self.assertIn("T2 L2 code reviews default to an independent review tool", t2_text)
+        self.assertIn("MUST run cross-review", t2_text)
         self.assertIn("Codex code review", t2_text)
         self.assertIn("superpowers:requesting-code-review", t2_text)
-        self.assertIn("L3 code reviews MUST run dual-pass review", t2_text)
+        self.assertIn("Design/plan reviews MUST add at least one independent pass", t2_text)
 
         self.assertIn("Default tooling contract", t3_text)
         self.assertIn("T3 MUST assess whether the implementation can be split", t3_text)

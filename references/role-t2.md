@@ -56,14 +56,21 @@ second pair of eyes.
 
 ### Default Review Tooling
 
-L2 code reviews default to an independent review tool when available. Use Codex
-code review, a review subagent, `superpowers:requesting-code-review`, or an
-equivalent language/domain review skill before final PASS/REJECT. If no
-independent review tool is available, run the manual checklist and record the fallback reason in the task or review report.
+Code reviews (L2 and L3) MUST run cross-review: T2's own adversarial pass PLUS
+Codex code review (via Bash: codex CLI) PLUS `superpowers:requesting-code-review`
+when reachable. Cross-review channels are mandatory-first, not optional —
+skipping a reachable channel without a recorded fallback reason is a review
+failure.
 
-L3 code reviews MUST run dual-pass review: T2's own review plus one independent
-or specialized review pass. T2 remains the final decision owner and must
-reconcile conflicting findings before renaming the task.
+Design/plan reviews MUST add at least one independent pass (Codex review of the
+spec/plan or the superpowers review skill) on top of T2's own adversarial
+checklist.
+
+T2 remains the final decision owner in every case: reconcile conflicting
+findings across all passes into one verdict and record the reconciliation
+decision before renaming the task. Only when a mandated tool is genuinely
+unreachable in the environment may T2 fall back to the manual checklist,
+recording the fallback reason in the task or review report.
 
 ### Required Skills Evidence
 
