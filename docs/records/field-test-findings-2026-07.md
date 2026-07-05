@@ -97,3 +97,23 @@ Findings:
    project's git lacks `core.quotepath false` (escaped Chinese filenames leak
    through the scoped git status path). Display-only; other payload fields
    render correctly.
+
+### 2026-07-05 update: post-reboot recovery observed live
+
+- Orphan recovery executed correctly by the field T0: board-first
+  verification found T1's pre-crash output fully landed (design spec,
+  implementation plan, MAP/PROJECT/REQUIREMENTS/STATE updates); zero design
+  rework. T0 recorded `subagent fail --role T1` with an honest summary and
+  proceeded to retry. Finding 1 (plan orphan blind spot) downgraded to
+  enhancement: T0 role discipline held and did not dispatch T2 prematurely.
+- New finding 3: stale-verb residue after in-place skill upgrade. The resumed
+  conversation predated the v5 sync, so its context still contained the
+  deleted v4.5 `recover` verb; T0 tried it, got the CLI error, and
+  self-corrected to `subagent fail -> retry`. Lesson for release notes /
+  migration guide: after upgrading the installed skill, start a fresh
+  session; old sessions carry stale role knowledge.
+- Pending observation: T1's design spec flagged a genuine Product-decision
+  stop gate (explicit enable switch for web-driven physical servo,
+  classroom anti-mistouch). TASK-024 (T1-待决策) creation was interrupted by
+  the power loss; expected flow after T1 retry is board-mediated stop-gate
+  surfacing — will be v5's first real field stop gate.
