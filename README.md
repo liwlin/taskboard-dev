@@ -1,5 +1,7 @@
 # taskboard-dev
 
+> **项目已结项（2026-10-03）**：按用户决定停止主动开发、自动推进和新版本发布。现有代码、技能和实战记录保留供参考；结项不代表所有缺陷已修复或无人值守能力已验收。历史待办不再执行，只有用户明确提出重新启动时才恢复工作。详见[结项记录](docs/records/PROJECT-CLOSURE-2026-10-03.md)。
+
 `taskboard-dev` 是一个给 Claude Code / OpenAI Codex 等 agent CLI 使用的 **TASKBOARD 全自动流程开发 skill**。用户把目标交给 T0，T0 自动管理 T1 架构调度、T2 审核验证、T3 执行提交三个长期运行角色，通过文件名状态机驱动任务流转，适合 5–20 个任务规模的 milestone / feature batch。
 
 当前版本：**v4.5.39**
